@@ -1,0 +1,4 @@
+lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
+07_join_fk_index,before,76,1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c,92378,184832,3955,463300,10.979,SCAN i ;; SEARCH o USING INTEGER PRIMARY KEY (rowid=?) ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?) ;; USE TEMP B-TREE FOR ORDER BY
+07_join_fk_index,half_fix,76,1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c,2678962,2679067,3955,10716600,228.843,SEARCH o USING INDEX idx_orders_customer (customer_id=?) ;; SCAN i ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+07_join_fk_index,after,76,1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c,76,181,3955,1000,0.143,SEARCH o USING INDEX idx_orders_customer (customer_id=?) ;; SEARCH i USING INDEX idx_items_order (order_id=?) ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?)

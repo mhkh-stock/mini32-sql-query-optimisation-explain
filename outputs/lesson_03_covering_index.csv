@@ -1,0 +1,3 @@
+lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
+03_covering_index,before,1702,4271ec0ab412d5823ed911f84e7cb6a035777246f07f00fd9f9319117513045e,1702,1702,23297,25500,2.802,SEARCH order_items USING INDEX idx_items_product (product_id=?) ;; USE TEMP B-TREE FOR ORDER BY
+03_covering_index,after,1702,4271ec0ab412d5823ed911f84e7cb6a035777246f07f00fd9f9319117513045e,1702,0,23297,10200,1.677,SEARCH order_items USING COVERING INDEX idx_items_product_covering (product_id=?)

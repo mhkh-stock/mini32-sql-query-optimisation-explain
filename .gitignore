@@ -1,0 +1,4 @@
+# rebuilt by src/build.py from the pushed scripts + SAMPLE CSVs
+data/demo.db
+__pycache__/
+*.pyc

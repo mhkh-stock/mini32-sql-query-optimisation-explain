@@ -1,0 +1,779 @@
+{
+  "pack": "Mini #32 \u2014 SQL Query Optimisation & EXPLAIN Pack",
+  "store_sample": "Swat Valley Stores (fictional, SAMPLE data only)",
+  "engine": "SQLite (EXPLAIN QUERY PLAN); principles transfer to Postgres/MySQL, syntax differs",
+  "evidence_standard": "identical result SHA-256 + counted rows examined / table fetches + asserted plan nodes; median ms is machine-dependent support only",
+  "raw": {
+    "customers": 10000,
+    "products": 600,
+    "orders": 36000,
+    "order_items": 92378,
+    "payments": 32624
+  },
+  "duplicates_absorbed": {
+    "customers": 0,
+    "products": 0,
+    "orders": 0,
+    "order_items": 0,
+    "payments": 0
+  },
+  "orders_by_status": {
+    "Cancelled": {
+      "orders": 2822,
+      "total_pkr": 102608045
+    },
+    "Completed": {
+      "orders": 30977,
+      "total_pkr": 1116200209
+    },
+    "Pending": {
+      "orders": 741,
+      "total_pkr": 27780161
+    },
+    "Refunded": {
+      "orders": 1460,
+      "total_pkr": 53161665
+    }
+  },
+  "payments_null_customer_id": 398,
+  "customers_never_paid": 1177,
+  "lessons": [
+    {
+      "stem": "01_missing_index_filter",
+      "title": "Missing index on a filter column",
+      "pair": [
+        "before",
+        "after"
+      ],
+      "identical_groups": [
+        [
+          "before",
+          "after"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_customer_date": 1097728
+      },
+      "variants": {
+        "before": {
+          "rows_returned": 38,
+          "result_sha256": "ef9b9eba1e6433c76edeb6a6c93f3d2693f8183026937c7e492c533961540c16",
+          "rows_examined": 36000,
+          "table_row_fetches": 36000,
+          "bytes_returned": 1587,
+          "vm_instructions_approx": 108500,
+          "median_ms": 3.106,
+          "plan": "SCAN orders ;; USE TEMP B-TREE FOR ORDER BY",
+          "columns": [
+            "order_id",
+            "order_date",
+            "status",
+            "total_pkr"
+          ]
+        },
+        "after": {
+          "rows_returned": 38,
+          "result_sha256": "ef9b9eba1e6433c76edeb6a6c93f3d2693f8183026937c7e492c533961540c16",
+          "rows_examined": 38,
+          "table_row_fetches": 38,
+          "bytes_returned": 1587,
+          "vm_instructions_approx": 300,
+          "median_ms": 0.06,
+          "plan": "SEARCH orders USING INDEX idx_orders_customer_date (customer_id=?)",
+          "columns": [
+            "order_id",
+            "order_date",
+            "status",
+            "total_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 947.4,
+      "median_ms_speedup_x": 51.8
+    },
+    {
+      "stem": "02_composite_index_column_order",
+      "title": "Composite index column order (equality before range)",
+      "pair": [
+        "before",
+        "after"
+      ],
+      "identical_groups": [
+        [
+          "before",
+          "after"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_date_status": 1351680,
+        "idx_orders_status_date": 1347584
+      },
+      "variants": {
+        "before": {
+          "rows_returned": 63,
+          "result_sha256": "cf2899d3dff7862a6d79ba28bfb7b351fe4cf54bafbbc9d14c2ee0680d31c538",
+          "rows_examined": 1427,
+          "table_row_fetches": 63,
+          "bytes_returned": 2292,
+          "vm_instructions_approx": 8600,
+          "median_ms": 0.376,
+          "plan": "SEARCH orders USING INDEX idx_orders_date_status (order_date>? AND order_date<?) ;; USE TEMP B-TREE FOR RIGHT PART OF ORDER BY",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "total_pkr"
+          ]
+        },
+        "after": {
+          "rows_returned": 63,
+          "result_sha256": "cf2899d3dff7862a6d79ba28bfb7b351fe4cf54bafbbc9d14c2ee0680d31c538",
+          "rows_examined": 63,
+          "table_row_fetches": 63,
+          "bytes_returned": 2292,
+          "vm_instructions_approx": 500,
+          "median_ms": 0.16,
+          "plan": "SEARCH orders USING INDEX idx_orders_status_date (status=? AND order_date>? AND order_date<?)",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "total_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 22.7,
+      "median_ms_speedup_x": 2.4
+    },
+    {
+      "stem": "03_covering_index",
+      "title": "Covering index (index-only scan)",
+      "pair": [
+        "before",
+        "after"
+      ],
+      "identical_groups": [
+        [
+          "before",
+          "after"
+        ]
+      ],
+      "index_bytes": {
+        "idx_items_product": 954368,
+        "idx_items_product_covering": 1986560
+      },
+      "variants": {
+        "before": {
+          "rows_returned": 1702,
+          "result_sha256": "4271ec0ab412d5823ed911f84e7cb6a035777246f07f00fd9f9319117513045e",
+          "rows_examined": 1702,
+          "table_row_fetches": 1702,
+          "bytes_returned": 23297,
+          "vm_instructions_approx": 25500,
+          "median_ms": 2.802,
+          "plan": "SEARCH order_items USING INDEX idx_items_product (product_id=?) ;; USE TEMP B-TREE FOR ORDER BY",
+          "columns": [
+            "order_id",
+            "quantity",
+            "line_total_pkr"
+          ]
+        },
+        "after": {
+          "rows_returned": 1702,
+          "result_sha256": "4271ec0ab412d5823ed911f84e7cb6a035777246f07f00fd9f9319117513045e",
+          "rows_examined": 1702,
+          "table_row_fetches": 0,
+          "bytes_returned": 23297,
+          "vm_instructions_approx": 10200,
+          "median_ms": 1.677,
+          "plan": "SEARCH order_items USING COVERING INDEX idx_items_product_covering (product_id=?)",
+          "columns": [
+            "order_id",
+            "quantity",
+            "line_total_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 1.0,
+      "median_ms_speedup_x": 1.7
+    },
+    {
+      "stem": "04_sargable_predicates",
+      "title": "Sargable predicates (function, LIKE, case)",
+      "pair": [
+        "before_date_function",
+        "after_date_range"
+      ],
+      "identical_groups": [
+        [
+          "before_date_function",
+          "after_date_range"
+        ],
+        [
+          "before_like_contains",
+          "after_like_prefix"
+        ],
+        [
+          "before_lower_city",
+          "after_city_equality"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_order_date": 987136,
+        "idx_products_name": 20480,
+        "idx_customers_city": 159744
+      },
+      "variants": {
+        "before_date_function": {
+          "rows_returned": 1427,
+          "result_sha256": "30549843e8de34411c3bd2a6528f52e71e458b40cb24572a156cef66dde5a6c6",
+          "rows_examined": 36000,
+          "table_row_fetches": 36000,
+          "bytes_returned": 51942,
+          "vm_instructions_approx": 187100,
+          "median_ms": 22.935,
+          "plan": "SCAN orders USING INDEX idx_orders_order_date",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "total_pkr"
+          ]
+        },
+        "after_date_range": {
+          "rows_returned": 1427,
+          "result_sha256": "30549843e8de34411c3bd2a6528f52e71e458b40cb24572a156cef66dde5a6c6",
+          "rows_examined": 1427,
+          "table_row_fetches": 1427,
+          "bytes_returned": 51942,
+          "vm_instructions_approx": 11400,
+          "median_ms": 3.091,
+          "plan": "SEARCH orders USING INDEX idx_orders_order_date (order_date>? AND order_date<?)",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "total_pkr"
+          ]
+        },
+        "before_like_contains": {
+          "rows_returned": 18,
+          "result_sha256": "aa8f507421c0fddf794efafa21829d31044092cc746c9c669fbdc01b5a346fbf",
+          "rows_examined": 600,
+          "table_row_fetches": 600,
+          "bytes_returned": 647,
+          "vm_instructions_approx": 2500,
+          "median_ms": 0.089,
+          "plan": "SCAN products",
+          "columns": [
+            "product_id",
+            "product_name",
+            "category",
+            "unit_price_pkr"
+          ]
+        },
+        "after_like_prefix": {
+          "rows_returned": 18,
+          "result_sha256": "aa8f507421c0fddf794efafa21829d31044092cc746c9c669fbdc01b5a346fbf",
+          "rows_examined": 18,
+          "table_row_fetches": 18,
+          "bytes_returned": 647,
+          "vm_instructions_approx": 300,
+          "median_ms": 0.031,
+          "plan": "SEARCH products USING INDEX idx_products_name (product_name>? AND product_name<?) ;; USE TEMP B-TREE FOR ORDER BY",
+          "columns": [
+            "product_id",
+            "product_name",
+            "category",
+            "unit_price_pkr"
+          ]
+        },
+        "before_lower_city": {
+          "rows_returned": 2179,
+          "result_sha256": "89598572ed534226221ea6aa820b83a33c54780d78140d88c5142aa6dc965b85",
+          "rows_examined": 10000,
+          "table_row_fetches": 10000,
+          "bytes_returned": 53321,
+          "vm_instructions_approx": 48700,
+          "median_ms": 3.844,
+          "plan": "SCAN customers",
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "city"
+          ]
+        },
+        "after_city_equality": {
+          "rows_returned": 2179,
+          "result_sha256": "89598572ed534226221ea6aa820b83a33c54780d78140d88c5142aa6dc965b85",
+          "rows_examined": 2179,
+          "table_row_fetches": 2179,
+          "bytes_returned": 53321,
+          "vm_instructions_approx": 15300,
+          "median_ms": 2.518,
+          "plan": "SEARCH customers USING INDEX idx_customers_city (city=?)",
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "city"
+          ]
+        }
+      },
+      "examined_reduction_x": 25.2,
+      "median_ms_speedup_x": 7.4
+    },
+    {
+      "stem": "05_or_in_union",
+      "title": "OR -> IN / UNION (and what does the work)",
+      "pair": [
+        "before_or_no_index",
+        "after_in"
+      ],
+      "identical_groups": [
+        [
+          "before_or_no_index",
+          "after_in",
+          "extra_or_with_index",
+          "extra_union_all"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_status": 618496
+      },
+      "variants": {
+        "before_or_no_index": {
+          "rows_returned": 2201,
+          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "rows_examined": 36000,
+          "table_row_fetches": 36000,
+          "bytes_returned": 99049,
+          "vm_instructions_approx": 190300,
+          "median_ms": 13.27,
+          "plan": "SCAN orders",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "status",
+            "total_pkr"
+          ]
+        },
+        "after_in": {
+          "rows_returned": 2201,
+          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "rows_examined": 2201,
+          "table_row_fetches": 2201,
+          "bytes_returned": 99049,
+          "vm_instructions_approx": 39600,
+          "median_ms": 4.507,
+          "plan": "SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "status",
+            "total_pkr"
+          ]
+        },
+        "extra_or_with_index": {
+          "rows_returned": 2201,
+          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "rows_examined": 2201,
+          "table_row_fetches": 2201,
+          "bytes_returned": 99049,
+          "vm_instructions_approx": 39700,
+          "median_ms": 4.495,
+          "plan": "SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "status",
+            "total_pkr"
+          ]
+        },
+        "extra_union_all": {
+          "rows_returned": 2201,
+          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "rows_examined": 2201,
+          "table_row_fetches": 2201,
+          "bytes_returned": 99049,
+          "vm_instructions_approx": 37400,
+          "median_ms": 4.2,
+          "plan": "MERGE (UNION ALL) ;; LEFT ;; SEARCH orders USING INDEX idx_orders_status (status=?) ;; RIGHT ;; SEARCH orders USING INDEX idx_orders_status (status=?)",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "status",
+            "total_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 16.4,
+      "median_ms_speedup_x": 2.9
+    },
+    {
+      "stem": "06_not_in_vs_not_exists_nulls",
+      "title": "NOT IN vs NOT EXISTS (the NULL trap)",
+      "pair": [
+        "fixed_not_in",
+        "after_not_exists"
+      ],
+      "identical_groups": [
+        [
+          "fixed_not_in",
+          "after_not_exists",
+          "extra_left_join"
+        ]
+      ],
+      "index_bytes": {
+        "idx_payments_customer": 331776
+      },
+      "variants": {
+        "buggy_not_in": {
+          "rows_returned": 0,
+          "result_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "rows_examined": 42624,
+          "table_row_fetches": 42624,
+          "bytes_returned": 0,
+          "vm_instructions_approx": 245200,
+          "median_ms": 19.566,
+          "plan": "SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments",
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "city"
+          ]
+        },
+        "fixed_not_in": {
+          "rows_returned": 1177,
+          "result_sha256": "2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2",
+          "rows_examined": 42226,
+          "table_row_fetches": 42226,
+          "bytes_returned": 30650,
+          "vm_instructions_approx": 309300,
+          "median_ms": 20.679,
+          "plan": "SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments",
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "city"
+          ]
+        },
+        "after_not_exists": {
+          "rows_returned": 1177,
+          "result_sha256": "2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2",
+          "rows_examined": 10000,
+          "table_row_fetches": 10000,
+          "bytes_returned": 30650,
+          "vm_instructions_approx": 112400,
+          "median_ms": 4.486,
+          "plan": "SCAN c ;; CORRELATED SCALAR SUBQUERY 1 ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?)",
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "city"
+          ]
+        },
+        "extra_left_join": {
+          "rows_returned": 1177,
+          "result_sha256": "2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2",
+          "rows_examined": 10000,
+          "table_row_fetches": 10000,
+          "bytes_returned": 30650,
+          "vm_instructions_approx": 224100,
+          "median_ms": 6.78,
+          "plan": "SCAN c ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?) LEFT-JOIN",
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "city"
+          ]
+        }
+      },
+      "examined_reduction_x": 4.2,
+      "median_ms_speedup_x": 4.6
+    },
+    {
+      "stem": "07_join_fk_index",
+      "title": "Join order and the foreign-key index",
+      "pair": [
+        "before",
+        "after"
+      ],
+      "identical_groups": [
+        [
+          "before",
+          "half_fix",
+          "after"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_customer": 368640,
+        "idx_items_order": 999424
+      },
+      "variants": {
+        "before": {
+          "rows_returned": 76,
+          "result_sha256": "1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c",
+          "rows_examined": 92378,
+          "table_row_fetches": 184832,
+          "bytes_returned": 3955,
+          "vm_instructions_approx": 463300,
+          "median_ms": 10.979,
+          "plan": "SCAN i ;; SEARCH o USING INTEGER PRIMARY KEY (rowid=?) ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?) ;; USE TEMP B-TREE FOR ORDER BY",
+          "columns": [
+            "order_id",
+            "order_date",
+            "product_name",
+            "quantity",
+            "line_total_pkr"
+          ]
+        },
+        "half_fix": {
+          "rows_returned": 76,
+          "result_sha256": "1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c",
+          "rows_examined": 2678962,
+          "table_row_fetches": 2679067,
+          "bytes_returned": 3955,
+          "vm_instructions_approx": 10716600,
+          "median_ms": 228.843,
+          "plan": "SEARCH o USING INDEX idx_orders_customer (customer_id=?) ;; SCAN i ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?)",
+          "columns": [
+            "order_id",
+            "order_date",
+            "product_name",
+            "quantity",
+            "line_total_pkr"
+          ]
+        },
+        "after": {
+          "rows_returned": 76,
+          "result_sha256": "1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c",
+          "rows_examined": 76,
+          "table_row_fetches": 181,
+          "bytes_returned": 3955,
+          "vm_instructions_approx": 1000,
+          "median_ms": 0.143,
+          "plan": "SEARCH o USING INDEX idx_orders_customer (customer_id=?) ;; SEARCH i USING INDEX idx_items_order (order_id=?) ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?)",
+          "columns": [
+            "order_id",
+            "order_date",
+            "product_name",
+            "quantity",
+            "line_total_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 1215.5,
+      "median_ms_speedup_x": 76.8
+    },
+    {
+      "stem": "08_group_by_sorted_index",
+      "title": "GROUP BY with a sorted covering index",
+      "pair": [
+        "before",
+        "after"
+      ],
+      "identical_groups": [
+        [
+          "before",
+          "after"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_status_channel_total": 958464
+      },
+      "variants": {
+        "before": {
+          "rows_returned": 16,
+          "result_sha256": "76934187e81afffb609c92e18939d12cf47fd82ee7fdb73eef7ce7f08f1d4c50",
+          "rows_examined": 36000,
+          "table_row_fetches": 36000,
+          "bytes_returned": 452,
+          "vm_instructions_approx": 612300,
+          "median_ms": 34.227,
+          "plan": "SCAN orders ;; USE TEMP B-TREE FOR GROUP BY",
+          "columns": [
+            "status",
+            "channel",
+            "orders",
+            "revenue_pkr"
+          ]
+        },
+        "after": {
+          "rows_returned": 16,
+          "result_sha256": "76934187e81afffb609c92e18939d12cf47fd82ee7fdb73eef7ce7f08f1d4c50",
+          "rows_examined": 36000,
+          "table_row_fetches": 0,
+          "bytes_returned": 452,
+          "vm_instructions_approx": 360300,
+          "median_ms": 5.823,
+          "plan": "SCAN orders USING COVERING INDEX idx_orders_status_channel_total",
+          "columns": [
+            "status",
+            "channel",
+            "orders",
+            "revenue_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 1.0,
+      "median_ms_speedup_x": 5.9
+    },
+    {
+      "stem": "09_select_only_needed_columns",
+      "title": "SELECT only the columns you need",
+      "pair": [
+        "before_select_star",
+        "after_narrow_columns"
+      ],
+      "identical_groups": [
+        [
+          "before_select_star",
+          "after_narrow_columns"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_status_date": 1347584,
+        "idx_orders_ops_covering": 1703936
+      },
+      "variants": {
+        "before_select_star": {
+          "rows_returned": 1235,
+          "result_sha256": "7a96d96910e31e84894018f84b5f2360ad384de1f9cbed2f459937c02cac60ff",
+          "rows_examined": 1235,
+          "table_row_fetches": 1235,
+          "bytes_returned": 210197,
+          "vm_instructions_approx": 19800,
+          "median_ms": 4.825,
+          "plan": "SEARCH orders USING INDEX idx_orders_status_date (status=? AND order_date>? AND order_date<?)",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "status",
+            "channel",
+            "warehouse_city",
+            "subtotal_pkr",
+            "discount_pkr",
+            "shipping_pkr",
+            "total_pkr",
+            "shipping_address",
+            "customer_note"
+          ]
+        },
+        "after_narrow_columns": {
+          "rows_returned": 1235,
+          "result_sha256": "7a96d96910e31e84894018f84b5f2360ad384de1f9cbed2f459937c02cac60ff",
+          "rows_examined": 1235,
+          "table_row_fetches": 0,
+          "bytes_returned": 44952,
+          "vm_instructions_approx": 8700,
+          "median_ms": 1.406,
+          "plan": "SEARCH orders USING COVERING INDEX idx_orders_ops_covering (status=? AND order_date>? AND order_date<?)",
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "total_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 1.0,
+      "median_ms_speedup_x": 3.4
+    },
+    {
+      "stem": "10_pagination_offset_vs_keyset",
+      "title": "Pagination: OFFSET vs keyset",
+      "pair": [
+        "before_offset",
+        "after_keyset"
+      ],
+      "identical_groups": [
+        [
+          "before_offset",
+          "after_keyset"
+        ]
+      ],
+      "index_bytes": {
+        "idx_orders_newest": 1101824
+      },
+      "variants": {
+        "before_offset": {
+          "rows_returned": 20,
+          "result_sha256": "acc5ec64b2679992a3b37ea0ce210ed7d537e006272ccf9e340076640baffb6d",
+          "rows_examined": 20020,
+          "table_row_fetches": 20,
+          "bytes_returned": 921,
+          "vm_instructions_approx": 60200,
+          "median_ms": 1.121,
+          "plan": "SCAN orders USING INDEX idx_orders_newest",
+          "columns": [
+            "order_id",
+            "order_date",
+            "customer_id",
+            "status",
+            "total_pkr"
+          ]
+        },
+        "after_keyset": {
+          "rows_returned": 20,
+          "result_sha256": "acc5ec64b2679992a3b37ea0ce210ed7d537e006272ccf9e340076640baffb6d",
+          "rows_examined": 20,
+          "table_row_fetches": 20,
+          "bytes_returned": 921,
+          "vm_instructions_approx": 300,
+          "median_ms": 0.035,
+          "plan": "SEARCH orders USING INDEX idx_orders_newest (order_date<?)",
+          "columns": [
+            "order_id",
+            "order_date",
+            "customer_id",
+            "status",
+            "total_pkr"
+          ]
+        }
+      },
+      "examined_reduction_x": 1001.0,
+      "median_ms_speedup_x": 32.0
+    }
+  ],
+  "write_cost": [
+    {
+      "secondary_indexes": 0,
+      "index_bytes": 0,
+      "insert_batch_rows": 5000,
+      "median_insert_ms": 41.2,
+      "insert_cost_vs_no_index_x": 1.0
+    },
+    {
+      "secondary_indexes": 1,
+      "index_bytes": 1097728,
+      "insert_batch_rows": 5000,
+      "median_insert_ms": 46.8,
+      "insert_cost_vs_no_index_x": 1.14
+    },
+    {
+      "secondary_indexes": 3,
+      "index_bytes": 3276800,
+      "insert_batch_rows": 5000,
+      "median_insert_ms": 61.9,
+      "insert_cost_vs_no_index_x": 1.5
+    },
+    {
+      "secondary_indexes": 5,
+      "index_bytes": 5070848,
+      "insert_batch_rows": 5000,
+      "median_insert_ms": 72.4,
+      "insert_cost_vs_no_index_x": 1.76
+    }
+  ],
+  "biggest_examined_reduction": {
+    "lesson": "07_join_fk_index",
+    "x": 1215.5,
+    "before": 92378,
+    "after": 76
+  }
+}
