@@ -1,3 +1,3 @@
 lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
-09_select_only_needed_columns,before_select_star,1235,7a96d96910e31e84894018f84b5f2360ad384de1f9cbed2f459937c02cac60ff,1235,1235,210197,19800,4.825,SEARCH orders USING INDEX idx_orders_status_date (status=? AND order_date>? AND order_date<?)
-09_select_only_needed_columns,after_narrow_columns,1235,7a96d96910e31e84894018f84b5f2360ad384de1f9cbed2f459937c02cac60ff,1235,0,44952,8700,1.406,SEARCH orders USING COVERING INDEX idx_orders_ops_covering (status=? AND order_date>? AND order_date<?)
+09_select_only_needed_columns,before_select_star,1235,ab2378351cd89666b6baae0bbd5f74a489a5bfe75d02f6b272e33264d70bc181,1235,1235,210197,19800,6.147,SEARCH orders USING INDEX idx_orders_status_date (status=? AND order_date>? AND order_date<?)
+09_select_only_needed_columns,after_narrow_columns,1235,ab2378351cd89666b6baae0bbd5f74a489a5bfe75d02f6b272e33264d70bc181,1235,0,44952,8700,1.681,SEARCH orders USING COVERING INDEX idx_orders_ops_covering (status=? AND order_date>? AND order_date<?)

@@ -8,9 +8,16 @@ result hashes, counted rows examined / table fetches, and index
 sizes against outputs/summary.json and the per-lesson CSVs.
 Also proves: the NULL trap really returns zero rows, the LIKE
 prefix/contains equality is a checked property of this SAMPLE
-data, the keyset cursor really is the 20,000th row, the
-generator is deterministic, the build is reproducible in its
-deterministic fields, the validator rejects bad inputs, and the
+data (and that a plain BINARY index cannot serve the LIKE seek
+where the COLLATE NOCASE one can), the LOWER() rewrite really
+would drop rows on mixed-case cities, keyset paging agrees
+with OFFSET even when every timestamp ties, the result hash
+encoding cannot be collided by "|" / NULL / type tricks, the
+keyset cursor really is the 20,000th row, the generator is
+deterministic, the build is reproducible in its deterministic
+fields, the validator rejects bad inputs (including the
+leading-zero duplicate id and oversized integers that used to
+crash the SQLite load instead of failing cleanly), and the
 LICENSE is byte-identical to the canonical proprietary text.
 
 Median-ms values are machine-dependent: checked only for
@@ -51,9 +58,13 @@ def check(name, ok, detail=""):
 
 
 def hash_rows(rows):
-    lines = ["|".join("" if v is None else str(v) for v in r)
-             for r in rows]
-    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    # same unambiguous encoding build.py documents: JSON
+    # [type, value] pairs, so "|" in a value, NULL vs "", and
+    # 1 vs "1" can never collide
+    payload = json.dumps(
+        [[[type(v).__name__, v] for v in r] for r in rows],
+        ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def parse_lesson(path):
@@ -262,7 +273,9 @@ def main():
         ("03", "before"): (len(exp["03_covering_index"]),
                            len(exp["03_covering_index"])),
         ("03", "after"): (len(exp["03_covering_index"]), 0),
-        ("04", "before_date_function"): (n_o, n_o),
+        # DeferredSeek: all date entries walked, only June
+        # matches fetched from the table
+        ("04", "before_date_function"): (n_o, len(june_orders)),
         ("04", "after_date_range"): (len(june_orders),
                                      len(june_orders)),
         ("04", "before_like_contains"): (n_p, n_p),
@@ -279,13 +292,16 @@ def main():
         ("06", "buggy_not_in"): (n_c + len(pays), n_c + len(pays)),
         ("06", "fixed_not_in"): (n_c + len(pays) - len(null_pays),
                                  n_c + len(pays) - len(null_pays)),
-        ("06", "after_not_exists"): (n_c, n_c),
-        ("06", "extra_left_join"): (n_c, n_c),
+        # NOT EXISTS visits one payment entry per customer who
+        # has paid; LEFT JOIN walks every non-NULL entry
+        ("06", "after_not_exists"): (n_c + len(paid_customers), n_c),
+        ("06", "extra_left_join"): (
+            n_c + len(pays) - len(null_pays), n_c),
         ("07", "before"): (n_i, 2 * n_i + len(cust2_items)),
-        ("07", "half_fix"): (cust2_orders * n_i,
+        ("07", "half_fix"): (cust2_orders + cust2_orders * n_i,
                              cust2_orders * n_i + cust2_orders
                              + len(cust2_items)),
-        ("07", "after"): (len(cust2_items),
+        ("07", "after"): (cust2_orders + len(cust2_items),
                           cust2_orders + 2 * len(cust2_items)),
         ("08", "before"): (n_o, n_o),
         ("08", "after"): (n_o, 0),
@@ -336,7 +352,9 @@ def main():
             if kind in ("setup", "fix"):
                 conn.executescript(sql)
                 conn.commit()
-                for idx in re.findall(r"CREATE INDEX (\w+)", sql):
+                for idx in re.findall(
+                        r"CREATE (?:UNIQUE )?INDEX "
+                        r"(?:IF NOT EXISTS )?\"?(\w+)\"?", sql):
                     size = conn.execute(
                         "SELECT COALESCE(SUM(pgsize),0) FROM dbstat "
                         "WHERE name=?", (idx,)).fetchone()[0]
@@ -398,9 +416,10 @@ def main():
             check(f"{stem} {name} median ms present",
                   isinstance(v["median_ms"], (int, float))
                   and v["median_ms"] > 0)
-            crow = csv_rows[name]
+            crow = csv_rows.get(name)
             check(f"{stem} {name} lesson CSV matches summary",
-                  int(crow["rows_returned"]) == v["rows_returned"]
+                  crow is not None
+                  and int(crow["rows_returned"]) == v["rows_returned"]
                   and crow["result_sha256"] == v["result_sha256"]
                   and int(crow["rows_examined"])
                   == v["rows_examined"]
@@ -415,10 +434,13 @@ def main():
           ["buggy_not_in"]["rows_returned"] == 0
           and len(never_paid) > 0)
     biggest = summary["biggest_examined_reduction"]
-    check("biggest reduction is lesson 07",
-          biggest["lesson"] == "07_join_fk_index"
-          and biggest["before"] == n_i
-          and biggest["after"] == len(cust2_items))
+    # after the 18 Dec recount (Lesson 7 after = 105 entries,
+    # 879.8x), keyset pagination is the biggest reduction
+    check("biggest reduction is lesson 10",
+          biggest["lesson"] == "10_pagination_offset_vs_keyset"
+          and biggest["before"] == 20020
+          and biggest["after"] == 20
+          and biggest["x"] == 1001.0)
 
     # --- write cost: index bytes deterministic ---------------------
     wc_indexes = [
@@ -461,8 +483,84 @@ def main():
                   "SAMPLE", "machine-dependent"):
         check(f"README mentions {token}", token in readme)
         check(f"guide mentions {token}", token in guide)
-    check("README states not-yet-published honestly",
-          "not yet published" in readme)
+    check("README states published status honestly",
+          "published 17 Dec 2026" in readme)
+    # headline numbers in the README must match summary.json, so
+    # a stale hand-written figure (the write-cost range once
+    # disagreed with the measured summary) fails here
+    l6 = lessons["06_not_in_vs_not_exists_nulls"]["variants"]
+    l7 = lessons["07_join_fk_index"]["variants"]
+    l9 = lessons["09_select_only_needed_columns"]["variants"]
+    wc5 = summary["write_cost"][-1]
+    for token in (
+            f"{biggest['before']:,} rows examined → "
+            f"{biggest['after']} ({biggest['x']}x)",
+            f"{l6['fixed_not_in']['rows_examined']:,} → "
+            f"{l6['after_not_exists']['rows_examined']:,}",
+            f"{l7['half_fix']['rows_examined']:,}",
+            f"{l9['before_select_star']['bytes_returned']:,} → "
+            f"{l9['after_narrow_columns']['bytes_returned']:,}",
+            # write-cost timing ratio is machine-dependent, so
+            # only its deterministic index size is pinned here
+            f"{wc5['index_bytes'] / 1e6:.2f} MB"):
+        check(f"README headline matches summary: {token}",
+              token in readme)
+    check("lesson 08 sum is order value, not revenue",
+          lessons["08_group_by_sorted_index"]["variants"]["after"]
+          ["columns"] == ["status", "channel", "orders",
+                          "order_value_pkr"])
+
+    # --- synthetic claim checks (variant inputs) --------------------
+    check("hash encoding: pipe in value cannot collide",
+          hash_rows([("a|b", "c")]) != hash_rows([("a", "b|c")]))
+    check("hash encoding: NULL vs empty cannot collide",
+          hash_rows([(None, "x")]) != hash_rows([("", "x")]))
+    check("hash encoding: int vs text cannot collide",
+          hash_rows([(1, "x")]) != hash_rows([("1", "x")]))
+    syn = sqlite3.connect(":memory:")
+    syn.execute("CREATE TABLE products (product_id INTEGER "
+                "PRIMARY KEY, product_name TEXT)")
+    syn.executemany("INSERT INTO products VALUES (?, ?)",
+                    [(i, f"Kettle model {i}") for i in range(1, 51)]
+                    + [(100 + i, f"Lamp model {i}")
+                       for i in range(1, 51)])
+    syn.execute("CREATE INDEX plain_name ON products (product_name)")
+    plain_plan = " ".join(r[3] for r in syn.execute(
+        "EXPLAIN QUERY PLAN SELECT product_id FROM products "
+        "WHERE product_name LIKE 'Kettle%'"))
+    syn.execute("DROP INDEX plain_name")
+    syn.execute("CREATE INDEX nocase_name ON products "
+                "(product_name COLLATE NOCASE)")
+    nocase_plan = " ".join(r[3] for r in syn.execute(
+        "EXPLAIN QUERY PLAN SELECT product_id FROM products "
+        "WHERE product_name LIKE 'Kettle%'"))
+    check("LIKE prefix needs the NOCASE index to SEARCH",
+          "SCAN" in plain_plan and "SEARCH" in nocase_plan,
+          f"plain={plain_plan} nocase={nocase_plan}")
+    syn.execute("CREATE TABLE cities (city TEXT)")
+    syn.executemany("INSERT INTO cities VALUES (?)",
+                    [("Lahore",), ("lahore",), ("LAHORE",)])
+    check("LOWER rewrite drops rows on mixed-case data",
+          syn.execute("SELECT COUNT(*) FROM cities WHERE "
+                      "LOWER(city) = 'lahore'").fetchone()[0] == 3
+          and syn.execute("SELECT COUNT(*) FROM cities WHERE "
+                          "city = 'Lahore'").fetchone()[0] == 1)
+    syn.execute("CREATE TABLE tied (order_id INTEGER, "
+                "order_date TEXT)")
+    syn.executemany("INSERT INTO tied VALUES (?, "
+                    "'2025-01-01 10:00:00')",
+                    [(i,) for i in range(1, 31)])
+    offset_page = syn.execute(
+        "SELECT order_id FROM tied ORDER BY order_date DESC, "
+        "order_id DESC LIMIT 5 OFFSET 10").fetchall()
+    keyset_page = syn.execute(
+        "SELECT order_id FROM tied WHERE (order_date, order_id) "
+        "< ('2025-01-01 10:00:00', 21) ORDER BY order_date DESC, "
+        "order_id DESC LIMIT 5").fetchall()
+    check("keyset == OFFSET page when every timestamp ties",
+          offset_page == keyset_page == [(20,), (19,), (18,),
+                                         (17,), (16,)])
+    syn.close()
 
     # --- validator edge cases ---------------------------------------
     def mutated(mutate):
@@ -519,25 +617,117 @@ def main():
     check("validator absorbs identical duplicate",
           dup["products"] == 1)
     shutil.rmtree(tmp, ignore_errors=True)
+    # variant inputs that used to slip through (18 Dec review):
+    # leading-zero duplicate id crashed the SQLite load, huge
+    # integers overflowed it, lowercase city broke Lesson 4's
+    # equivalence, and payment rows could contradict their order
+    tmp = Path(tempfile.mkdtemp())
+    for f in RAW.iterdir():
+        shutil.copy(f, tmp / f.name)
+    edit_csv(tmp, "customers_SAMPLE.csv",
+             lambda r: r.append(["0001"] + r[1][1:]))
+    _, dup = load_inputs(tmp)
+    check("validator absorbs leading-zero identical duplicate",
+          dup["customers"] == 1)
+    shutil.rmtree(tmp, ignore_errors=True)
+    err = mutated(lambda t: edit_csv(
+        t, "customers_SAMPLE.csv",
+        lambda r: r.append(["0001", "Different Name"] + r[1][2:])))
+    check("validator rejects leading-zero conflicting duplicate",
+          err is not None, err)
+    err = mutated(lambda t: edit_csv(
+        t, "products_SAMPLE.csv",
+        lambda r: r[1].__setitem__(5, "99999999999999999999")))
+    check("validator rejects integer SQLite cannot store",
+          err is not None, err)
+    err = mutated(lambda t: edit_csv(
+        t, "customers_SAMPLE.csv",
+        lambda r: r[1].__setitem__(2, "lahore")))
+    check("validator rejects non-canonical city case",
+          err is not None, err)
+    err = mutated(lambda t: edit_csv(
+        t, "customers_SAMPLE.csv",
+        lambda r: r[1].__setitem__(2, " Lahore ")))
+    check("validator rejects padded field value",
+          err is not None, err)
+    err = mutated(lambda t: edit_csv(
+        t, "products_SAMPLE.csv",
+        lambda r: r[2].__setitem__(1, r[1][1])))
+    check("validator rejects duplicate SKU", err is not None, err)
+    err = mutated(lambda t: edit_csv(
+        t, "customers_SAMPLE.csv",
+        lambda r: r[2].__setitem__(4, r[1][4])))
+    check("validator rejects duplicate email", err is not None, err)
+
+    def payment_mismatch(tmp):
+        def fn(rows):
+            for row in rows[1:]:
+                if row[2]:
+                    row[2] = "2" if row[2] != "2" else "3"
+                    break
+        edit_csv(tmp, "payments_SAMPLE.csv", fn)
+    err = mutated(payment_mismatch)
+    check("validator rejects payment customer != order customer",
+          err is not None, err)
+    err = mutated(lambda t: edit_csv(
+        t, "payments_SAMPLE.csv",
+        lambda r: r.append(["999999"] + r[1][1:])))
+    check("validator rejects second payment for one order",
+          err is not None, err)
+    err = mutated(lambda t: edit_csv(
+        t, "payments_SAMPLE.csv",
+        lambda r: r[1].__setitem__(
+            6, "Refunded" if r[1][6] == "Paid" else "Paid")))
+    check("validator rejects payment status != order status",
+          err is not None, err)
+
+    def discount_over_subtotal(tmp):
+        # keep total and the matching payment consistent so the
+        # discount rule itself is what fires
+        rows = list(csv.reader(open(tmp / "orders_SAMPLE.csv")))
+        subtotal = int(rows[1][6])
+        rows[1][7] = str(subtotal + 100)
+        rows[1][8] = "250"
+        rows[1][9] = "150"
+        with open(tmp / "orders_SAMPLE.csv", "w", newline="") as f:
+            csv.writer(f).writerows(rows)
+        pays = list(csv.reader(open(tmp / "payments_SAMPLE.csv")))
+        for row in pays[1:]:
+            if row[1] == rows[1][0]:
+                row[5] = "150"
+        with open(tmp / "payments_SAMPLE.csv", "w", newline="") as f:
+            csv.writer(f).writerows(pays)
+    err = mutated(discount_over_subtotal)
+    check("validator rejects discount above subtotal",
+          err is not None and "discount" in err, err)
 
     # --- generator determinism + build reproducibility --------------
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "raw"
-        subprocess.run([PY, str(ROOT / "src" / "generate_data.py"),
-                        "--outdir", str(out)], check=True,
-                       capture_output=True)
-        for f in sorted(RAW.iterdir()):
-            check(f"generator deterministic {f.name}",
-                  hashlib.sha256((out / f.name).read_bytes())
-                  .hexdigest()
-                  == hashlib.sha256(f.read_bytes()).hexdigest())
+        gen = subprocess.run(
+            [PY, str(ROOT / "src" / "generate_data.py"),
+             "--outdir", str(out)], capture_output=True, text=True)
+        check("generator runs clean", gen.returncode == 0,
+              gen.stderr.strip().splitlines()[-1:]
+              and gen.stderr.strip().splitlines()[-1])
+        if gen.returncode == 0:
+            for f in sorted(RAW.iterdir()):
+                check(f"generator deterministic {f.name}",
+                      hashlib.sha256((out / f.name).read_bytes())
+                      .hexdigest()
+                      == hashlib.sha256(f.read_bytes()).hexdigest())
 
     def strip_timing(obj):
         if isinstance(obj, dict):
+            # vm_instructions_approx is progress-handler
+            # granularity (multiples of 100) and can land one
+            # step either side between runs -- approximate by
+            # design, so it is not a deterministic field
             return {k: strip_timing(v) for k, v in obj.items()
                     if k not in ("median_ms", "median_ms_speedup_x",
                                  "median_insert_ms",
-                                 "insert_cost_vs_no_index_x")}
+                                 "insert_cost_vs_no_index_x",
+                                 "vm_instructions_approx")}
         if isinstance(obj, list):
             return [strip_timing(v) for v in obj]
         return obj
@@ -547,20 +737,32 @@ def main():
         shutil.copytree(ROOT, proj, ignore=shutil.ignore_patterns(
             "outputs", "demo.db", "__pycache__"))
         (proj / "outputs").mkdir()
-        subprocess.run([PY, str(proj / "src" / "build.py")],
-                       check=True, capture_output=True)
-        rebuilt = json.loads(
-            (proj / "outputs" / "summary.json").read_text())
-        check("build reproducible (deterministic fields)",
-              strip_timing(rebuilt) == strip_timing(summary))
-        for stem in lessons:
-            a = list(csv.DictReader(open(OUT / f"lesson_{stem}.csv")))
-            b = list(csv.DictReader(
-                open(proj / "outputs" / f"lesson_{stem}.csv")))
-            for ra, rb in zip(a, b):
-                ra.pop("median_ms")
-                rb.pop("median_ms")
-            check(f"lesson CSV reproducible {stem}", a == b)
+        built = subprocess.run(
+            [PY, str(proj / "src" / "build.py")],
+            capture_output=True, text=True)
+        # a failed rebuild (e.g. reportlab not installed) must
+        # be reported as a failed check, never crash checks.py
+        # and hide every earlier result
+        check("build runs clean in a fresh copy",
+              built.returncode == 0,
+              built.stderr.strip().splitlines()[-1:]
+              and built.stderr.strip().splitlines()[-1])
+        if built.returncode == 0:
+            rebuilt = json.loads(
+                (proj / "outputs" / "summary.json").read_text())
+            check("build reproducible (deterministic fields)",
+                  strip_timing(rebuilt) == strip_timing(summary))
+            for stem in lessons:
+                a = list(csv.DictReader(
+                    open(OUT / f"lesson_{stem}.csv")))
+                b = list(csv.DictReader(
+                    open(proj / "outputs" / f"lesson_{stem}.csv")))
+                for ra, rb in zip(a, b):
+                    ra.pop("median_ms")
+                    rb.pop("median_ms")
+                    ra.pop("vm_instructions_approx")
+                    rb.pop("vm_instructions_approx")
+                check(f"lesson CSV reproducible {stem}", a == b)
 
     if FAILED:
         print(f"FAIL {len(FAILED)} of {PASSED + len(FAILED)} checks")

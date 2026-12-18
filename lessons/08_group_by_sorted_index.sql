@@ -1,6 +1,9 @@
 -- Lesson 8: GROUP BY with an index that delivers sorted groups.
--- Question: "orders and revenue by status and channel" -- all
--- 36,000 orders into 16 groups.
+-- Question: "orders and order value by status and channel" --
+-- all 36,000 orders into 16 groups. I call the sum
+-- order_value_pkr, not revenue: it includes Cancelled and
+-- Refunded orders inside their own status groups, so reading
+-- any single group as recognised revenue would be wrong.
 --
 -- BEFORE: SCAN orders + USE TEMP B-TREE FOR GROUP BY. SQLite
 -- reads rows in rowid order, so it must sort all 36,000 rows by
@@ -22,14 +25,14 @@
 -- table lookups 36,000 -> 0.
 
 -- @query: before
-SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS revenue_pkr
+SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS order_value_pkr
 FROM orders
 GROUP BY status, channel
 ORDER BY status, channel;
 
 -- @plan: before
 EXPLAIN QUERY PLAN
-SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS revenue_pkr
+SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS order_value_pkr
 FROM orders
 GROUP BY status, channel
 ORDER BY status, channel;
@@ -39,14 +42,14 @@ CREATE INDEX idx_orders_status_channel_total
     ON orders (status, channel, total_pkr);
 
 -- @query: after
-SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS revenue_pkr
+SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS order_value_pkr
 FROM orders
 GROUP BY status, channel
 ORDER BY status, channel;
 
 -- @plan: after
 EXPLAIN QUERY PLAN
-SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS revenue_pkr
+SELECT status, channel, COUNT(*) AS orders, SUM(total_pkr) AS order_value_pkr
 FROM orders
 GROUP BY status, channel
 ORDER BY status, channel;

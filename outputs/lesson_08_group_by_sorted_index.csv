@@ -1,3 +1,3 @@
 lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
-08_group_by_sorted_index,before,16,76934187e81afffb609c92e18939d12cf47fd82ee7fdb73eef7ce7f08f1d4c50,36000,36000,452,612300,34.227,SCAN orders ;; USE TEMP B-TREE FOR GROUP BY
-08_group_by_sorted_index,after,16,76934187e81afffb609c92e18939d12cf47fd82ee7fdb73eef7ce7f08f1d4c50,36000,0,452,360300,5.823,SCAN orders USING COVERING INDEX idx_orders_status_channel_total
+08_group_by_sorted_index,before,16,eac552d2391b8841f9a2ce3de1f506e048052b987ff254e641df1f16e6fe3fd0,36000,36000,452,612300,35.745,SCAN orders ;; USE TEMP B-TREE FOR GROUP BY
+08_group_by_sorted_index,after,16,eac552d2391b8841f9a2ce3de1f506e048052b987ff254e641df1f16e6fe3fd0,36000,0,452,360300,6.041,SCAN orders USING COVERING INDEX idx_orders_status_channel_total

@@ -21,12 +21,15 @@
 --
 -- FIX: index the foreign key, order_items(order_id), as well.
 -- Now the plan is SEARCH o (customer), SEARCH i (order_id) per
--- order, SEARCH p by primary key: work proportional to the 76
--- answer rows, not the table sizes. Rule: every foreign-key
+-- order, SEARCH p by primary key: work proportional to the
+-- answer, not the table sizes. Rule: every foreign-key
 -- column that you join or filter by gets an index; then check
 -- the plan drives from the selective side.
 -- PROOF: identical 76 rows / hash in all three variants;
--- examined 92,378 -> 29 x 92,378 (half-fix) -> 76 lines.
+-- examined (index entries + scanned rows, both indexes counted)
+-- 92,378 -> 29 + 29 x 92,378 = 2,678,991 (half-fix) -> 29 + 76
+-- = 105. Table fetches after: 181 (29 orders + 76 lines + 76
+-- product probes).
 
 -- @query: before
 SELECT o.order_id, o.order_date, p.product_name,

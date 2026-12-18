@@ -1,7 +1,7 @@
 lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
-04_sargable_predicates,before_date_function,1427,30549843e8de34411c3bd2a6528f52e71e458b40cb24572a156cef66dde5a6c6,36000,36000,51942,187100,22.935,SCAN orders USING INDEX idx_orders_order_date
-04_sargable_predicates,after_date_range,1427,30549843e8de34411c3bd2a6528f52e71e458b40cb24572a156cef66dde5a6c6,1427,1427,51942,11400,3.091,SEARCH orders USING INDEX idx_orders_order_date (order_date>? AND order_date<?)
-04_sargable_predicates,before_like_contains,18,aa8f507421c0fddf794efafa21829d31044092cc746c9c669fbdc01b5a346fbf,600,600,647,2500,0.089,SCAN products
-04_sargable_predicates,after_like_prefix,18,aa8f507421c0fddf794efafa21829d31044092cc746c9c669fbdc01b5a346fbf,18,18,647,300,0.031,SEARCH products USING INDEX idx_products_name (product_name>? AND product_name<?) ;; USE TEMP B-TREE FOR ORDER BY
-04_sargable_predicates,before_lower_city,2179,89598572ed534226221ea6aa820b83a33c54780d78140d88c5142aa6dc965b85,10000,10000,53321,48700,3.844,SCAN customers
-04_sargable_predicates,after_city_equality,2179,89598572ed534226221ea6aa820b83a33c54780d78140d88c5142aa6dc965b85,2179,2179,53321,15300,2.518,SEARCH customers USING INDEX idx_customers_city (city=?)
+04_sargable_predicates,before_date_function,1427,f436977d69e845a321902f47836744950dfa96d7549f187cd331dd488960d2c7,36000,1427,51942,187100,17.915,SCAN orders USING INDEX idx_orders_order_date
+04_sargable_predicates,after_date_range,1427,f436977d69e845a321902f47836744950dfa96d7549f187cd331dd488960d2c7,1427,1427,51942,11400,3.353,SEARCH orders USING INDEX idx_orders_order_date (order_date>? AND order_date<?)
+04_sargable_predicates,before_like_contains,18,04da1f71a7ad0562d589ac0bbd1b5763d56ba2533685eaaf351d5c75d5d346ce,600,600,647,2500,0.084,SCAN products
+04_sargable_predicates,after_like_prefix,18,04da1f71a7ad0562d589ac0bbd1b5763d56ba2533685eaaf351d5c75d5d346ce,18,18,647,300,0.032,SEARCH products USING INDEX idx_products_name (product_name>? AND product_name<?) ;; USE TEMP B-TREE FOR ORDER BY
+04_sargable_predicates,before_lower_city,2179,693275255e73fad41eb6d3e153f82cba275ef9dbdbceb7429de6f59720ad0851,10000,10000,53321,48700,4.045,SCAN customers
+04_sargable_predicates,after_city_equality,2179,693275255e73fad41eb6d3e153f82cba275ef9dbdbceb7429de6f59720ad0851,2179,2179,53321,15300,2.628,SEARCH customers USING INDEX idx_customers_city (city=?)

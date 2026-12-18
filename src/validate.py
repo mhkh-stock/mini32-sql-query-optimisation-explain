@@ -4,14 +4,25 @@ The lessons compare query plans and result hashes, so the input
 must be exactly what the pack claims: five SAMPLE CSVs with exact
 columns, governed vocabularies, positive integer PKR amounts,
 strict ISO dates/timestamps, unique ids (identical re-landed rows
-absorbed and counted, conflicting duplicates fail), no orphan
-foreign keys, order totals reconciling to their lines
+absorbed and counted, conflicting duplicates fail -- compared
+after integer normalisation, so "0001" and "1" are the same id),
+no orphan foreign keys, order totals reconciling to their lines
 (subtotal = SUM(line_total), total = subtotal - discount +
-shipping, line_total = quantity * unit_price), signup on or
-before the customer's first order, and payments that match their
-order's total. payments.customer_id may be empty (the planted
-legacy guest rows) -- that is the one allowed blank, and if it is
-present it must reference a real customer.
+shipping, discount never above subtotal, line_total = quantity *
+unit_price), signup on or before the customer's first order,
+canonical governed cities (Lesson 4's LOWER() rewrite is only
+equivalent when city case is canonical, so I enforce that here
+instead of assuming it), unique SKUs and customer emails, and
+exactly the payment shape the generator produces: at most one
+payment per order, none for a Cancelled order, a non-NULL
+customer matching the order's customer, payment status matching
+order status (Refunded/Refunded, otherwise Paid), payment date
+on or after the order date, amount matching the order total.
+payments.customer_id may be empty (the planted legacy guest
+rows) -- that is the one allowed blank. Integer fields are
+bounded to what SQLite can store (money fields to a sane PKR
+cap), and padded field values are rejected rather than silently
+stripped, so the database holds exactly what the CSV says.
 
 Every failure is a ValueError with a one-line "file line N: reason"
 message; build.py turns it into a clean FAIL and leaves the
@@ -53,6 +64,26 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _STAMP = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 # fields allowed to be blank: the planted legacy guest payments
 NULLABLE = {("payments", "customer_id")}
+# canonical city spellings; Lesson 4 relies on this (see above)
+CITIES = ("Lahore", "Karachi", "Islamabad", "Peshawar", "Multan",
+          "Faisalabad", "Rawalpindi", "Quetta", "Sialkot",
+          "Hyderabad")
+INT_FIELDS = {
+    "customers": ("customer_id",),
+    "products": ("product_id", "unit_price_pkr"),
+    "orders": ("order_id", "customer_id", "subtotal_pkr",
+               "discount_pkr", "shipping_pkr", "total_pkr"),
+    "order_items": ("order_item_id", "order_id", "product_id",
+                    "quantity", "unit_price_pkr", "line_total_pkr"),
+    "payments": ("payment_id", "order_id", "amount_pkr"),
+}
+MONEY_FIELDS = {"unit_price_pkr", "subtotal_pkr", "discount_pkr",
+                "shipping_pkr", "total_pkr", "line_total_pkr",
+                "amount_pkr"}
+MAX_SQLITE_INT = 2 ** 63 - 1
+# per-order PKR cap: keeps SUM(total_pkr) over any plausible row
+# count inside SQLite's signed 64-bit integers
+MAX_PKR = 10 ** 12
 
 
 def _read(path, columns):
@@ -77,7 +108,15 @@ def _read(path, columns):
             raise ValueError(
                 f"{path.name} line {lineno}: row does not have "
                 f"{len(columns)} fields")
-        row = {k.strip(): v.strip() for k, v in raw.items()}
+        row = {}
+        for k, v in raw.items():
+            if v != v.strip():
+                raise ValueError(
+                    f"{path.name} line {lineno}: field "
+                    f"{k.strip()!r} has leading/trailing whitespace; "
+                    f"I reject padded values instead of silently "
+                    f"stripping them")
+            row[k.strip()] = v
         if not any(row.values()):
             raise ValueError(f"{path.name} line {lineno}: blank row")
         row["_line"] = lineno
@@ -89,10 +128,13 @@ def _read(path, columns):
 
 def _int(table, row, field, minimum):
     value = row[field]
-    if not _INT.match(value) or int(value) < minimum:
+    if isinstance(value, int):      # already normalised
+        return value
+    cap = MAX_PKR if field in MONEY_FIELDS else MAX_SQLITE_INT
+    if not _INT.match(value) or not minimum <= int(value) <= cap:
         raise ValueError(
             f"{table}_SAMPLE.csv line {row['_line']}: {field} "
-            f"{value!r} is not an integer >= {minimum}")
+            f"{value!r} is not an integer in [{minimum}, {cap}]")
     row[field] = int(value)
     return row[field]
 
@@ -153,9 +195,43 @@ def load_inputs(raw_dir):
                         f"{table}_SAMPLE.csv line {row['_line']}: "
                         f"{field} {row[field]!r} is not one of "
                         f"{list(allowed)}")
+            city_field = {"customers": "city",
+                          "orders": "warehouse_city"}.get(table)
+            if city_field and row[city_field] not in CITIES:
+                raise ValueError(
+                    f"{table}_SAMPLE.csv line {row['_line']}: "
+                    f"{city_field} {row[city_field]!r} is not a "
+                    f"canonical governed city {list(CITIES)}")
+            # normalise integers BEFORE dedupe so "0001" and "1"
+            # are recognised as the same id, not two rows that
+            # later crash the SQLite load on the primary key
+            for field in INT_FIELDS[table]:
+                minimum = 0 if field in ("discount_pkr",
+                                         "shipping_pkr") else 1
+                _int(table, row, field, minimum)
+            if table == "payments":
+                if row["customer_id"] == "":
+                    row["customer_id"] = None
+                else:
+                    _int(table, row, "customer_id", 1)
         rows, absorbed = _dedupe(table, rows)
         tables[table], duplicates[table] = rows, absorbed
 
+    seen_email = {}
+    for c in tables["customers"]:
+        key = c["email"].lower()
+        if key in seen_email:
+            raise ValueError(
+                f"customers_SAMPLE.csv line {c['_line']}: email "
+                f"{c['email']!r} duplicates line {seen_email[key]}")
+        seen_email[key] = c["_line"]
+    seen_sku = {}
+    for p in tables["products"]:
+        if p["sku"] in seen_sku:
+            raise ValueError(
+                f"products_SAMPLE.csv line {p['_line']}: sku "
+                f"{p['sku']!r} duplicates line {seen_sku[p['sku']]}")
+        seen_sku[p["sku"]] = p["_line"]
     for c in tables["customers"]:
         _int("customers", c, "customer_id", 1)
         c["_signup"] = _date("customers", c, "signup_date")
@@ -192,6 +268,11 @@ def load_inputs(raw_dir):
             raise ValueError(
                 f"orders_SAMPLE.csv line {o['_line']}: order_date is "
                 f"before customer {o['customer_id']}'s signup_date")
+        if o["discount_pkr"] > o["subtotal_pkr"]:
+            raise ValueError(
+                f"orders_SAMPLE.csv line {o['_line']}: discount_pkr "
+                f"{o['discount_pkr']} exceeds subtotal_pkr "
+                f"{o['subtotal_pkr']}")
         if o["total_pkr"] != (o["subtotal_pkr"] - o["discount_pkr"]
                               + o["shipping_pkr"]):
             raise ValueError(
@@ -225,14 +306,12 @@ def load_inputs(raw_dir):
                 f"{o['subtotal_pkr']} != sum of its order lines "
                 f"{line_sum.get(o['order_id'], 0)}")
 
+    paid_orders = {}
     for p in tables["payments"]:
         _int("payments", p, "payment_id", 1)
         _int("payments", p, "order_id", 1)
         _int("payments", p, "amount_pkr", 1)
-        if p["customer_id"] == "":
-            p["customer_id"] = None       # legacy guest row, by design
-        else:
-            _int("payments", p, "customer_id", 1)
+        if p["customer_id"] is not None:
             if p["customer_id"] not in customer_ids:
                 raise ValueError(
                     f"payments_SAMPLE.csv line {p['_line']}: "
@@ -241,8 +320,36 @@ def load_inputs(raw_dir):
             raise ValueError(
                 f"payments_SAMPLE.csv line {p['_line']}: order_id "
                 f"{p['order_id']} has no order row (orphan)")
-        _date("payments", p, "payment_date")
-        if p["amount_pkr"] != order_by_id[p["order_id"]]["total_pkr"]:
+        order = order_by_id[p["order_id"]]
+        if p["order_id"] in paid_orders:
+            raise ValueError(
+                f"payments_SAMPLE.csv line {p['_line']}: order "
+                f"{p['order_id']} already has a payment on line "
+                f"{paid_orders[p['order_id']]} (one payment per "
+                f"order in this pack)")
+        paid_orders[p["order_id"]] = p["_line"]
+        if order["status"] == "Cancelled":
+            raise ValueError(
+                f"payments_SAMPLE.csv line {p['_line']}: payment "
+                f"for Cancelled order {p['order_id']}")
+        if (p["customer_id"] is not None
+                and p["customer_id"] != order["customer_id"]):
+            raise ValueError(
+                f"payments_SAMPLE.csv line {p['_line']}: "
+                f"customer_id {p['customer_id']} != the order's "
+                f"customer_id {order['customer_id']}")
+        expected_status = ("Refunded" if order["status"] == "Refunded"
+                           else "Paid")
+        if p["status"] != expected_status:
+            raise ValueError(
+                f"payments_SAMPLE.csv line {p['_line']}: status "
+                f"{p['status']!r} != {expected_status!r} for a "
+                f"{order['status']} order")
+        if _date("payments", p, "payment_date") < order["_date"]:
+            raise ValueError(
+                f"payments_SAMPLE.csv line {p['_line']}: "
+                f"payment_date is before the order date")
+        if p["amount_pkr"] != order["total_pkr"]:
             raise ValueError(
                 f"payments_SAMPLE.csv line {p['_line']}: amount_pkr "
                 f"!= the order's total_pkr")

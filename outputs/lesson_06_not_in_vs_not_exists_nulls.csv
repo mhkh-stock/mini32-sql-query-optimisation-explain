@@ -1,5 +1,5 @@
 lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
-06_not_in_vs_not_exists_nulls,buggy_not_in,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,42624,42624,0,245200,19.566,SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments
-06_not_in_vs_not_exists_nulls,fixed_not_in,1177,2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2,42226,42226,30650,309300,20.679,SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments
-06_not_in_vs_not_exists_nulls,after_not_exists,1177,2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2,10000,10000,30650,112400,4.486,SCAN c ;; CORRELATED SCALAR SUBQUERY 1 ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?)
-06_not_in_vs_not_exists_nulls,extra_left_join,1177,2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2,10000,10000,30650,224100,6.78,SCAN c ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?) LEFT-JOIN
+06_not_in_vs_not_exists_nulls,buggy_not_in,0,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945,42624,42624,0,245200,22.053,SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments
+06_not_in_vs_not_exists_nulls,fixed_not_in,1177,202b4d033aa99f111c6df8756ffe62c05c62a6cfc6ede13a629a307b5a93e306,42226,42226,30650,309300,20.737,SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments
+06_not_in_vs_not_exists_nulls,after_not_exists,1177,202b4d033aa99f111c6df8756ffe62c05c62a6cfc6ede13a629a307b5a93e306,18823,10000,30650,112400,4.8,SCAN c ;; CORRELATED SCALAR SUBQUERY 1 ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?)
+06_not_in_vs_not_exists_nulls,extra_left_join,1177,202b4d033aa99f111c6df8756ffe62c05c62a6cfc6ede13a629a307b5a93e306,42226,10000,30650,224100,7.139,SCAN c ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?) LEFT-JOIN

@@ -21,8 +21,16 @@
 -- payments(customer_id), answers with one SEARCH per customer,
 -- stopping at the first match. No NULL semantics to trip over:
 -- a NULL customer_id simply never equals the customer being
--- tested. LEFT JOIN ... IS NULL (extra variant) is equivalent
--- and gets the same SEARCH plan; NOT EXISTS is the clearest.
+-- tested. LEFT JOIN ... IS NULL (extra variant) returns the
+-- same rows with the same SEARCH plan shape, but it is NOT the
+-- same work: a join cannot stop at the first match, so it
+-- walks every one of the 32,226 non-NULL payment entries,
+-- where NOT EXISTS visits one entry per customer who has paid
+-- (8,823). Examined: fixed NOT IN 42,226 -> NOT EXISTS 18,823
+-- (10,000 customers + 8,823 entries); LEFT JOIN 42,226 again,
+-- its saving over NOT IN being table fetches (10,000, the
+-- payments side is a covering index), not entries examined.
+-- NOT EXISTS is both the clearest and the cheapest here.
 -- PROOF: fixed_not_in = after_not_exists = extra_left_join
 -- (1,177 rows, same hash); buggy_not_in = 0 rows, shown as wrong.
 

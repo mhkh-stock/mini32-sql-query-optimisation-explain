@@ -13,7 +13,7 @@ lesson starts from. Indexes exist only inside lesson files.
 
 | File | Rows | What |
 |---|---|---|
-| `raw/customers_SAMPLE.csv` | 10,000 | Customers: city, segment (Retail/Wholesale), email, signup date. 800 never order |
+| `raw/customers_SAMPLE.csv` | 10,000 | Customers: city, segment (Retail/Wholesale), email, signup date. 1,057 never order (800 ids outside the active pool, 257 inside it never picked) |
 | `raw/products_SAMPLE.csv` | 600 | Products: SKU, name (type word first), category, brand, unit price PKR, description |
 | `raw/orders_SAMPLE.csv` | 36,000 | Orders: timestamp, status (30,977 Completed / 2,822 Cancelled / 1,460 Refunded / 741 Pending), channel, warehouse city, subtotal/discount/shipping/total PKR, shipping address + customer note (the wide columns Lesson 9 prices) |
 | `raw/order_items_SAMPLE.csv` | 92,378 | Order lines: order, product, quantity, unit price, line total |
@@ -22,12 +22,19 @@ lesson starts from. Indexes exist only inside lesson files.
 | `demo.db` | — | Built SQLite DB (as-found state); gitignored, rebuilt by `src/build.py`, not uploaded |
 
 Money is whole PKR. `orders.total_pkr = subtotal - discount +
-shipping`, `subtotal` equals the sum of its lines, and
-`line_total = quantity * unit_price` — all enforced by
-`src/validate.py` before loading, together with governed
-statuses/channels/methods, strict ISO dates/timestamps, no
-orphan foreign keys, no conflicting duplicates, and signup on or
-before each customer's first order. The single allowed blank is
+shipping`, `subtotal` equals the sum of its lines, discount
+never exceeds subtotal, and `line_total = quantity *
+unit_price` — all enforced by `src/validate.py` before
+loading, together with governed statuses/channels/methods,
+canonical governed cities (Lesson 4's `LOWER()` rewrite
+depends on it), unique SKUs and customer emails, strict ISO
+dates/timestamps inside the stated window, no orphan foreign
+keys, no conflicting duplicates, signup on or before each
+customer's first order, and the payment shape the generator
+produces: at most one payment per order, none for a Cancelled
+order, a non-NULL customer matching the order's customer,
+status matching the order, date on or after the order date,
+amount equal to the order total. The single allowed blank is
 `payments.customer_id`.
 
 Planted traps (each one a teaching point, never hidden):

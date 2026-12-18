@@ -9,8 +9,9 @@
 --
 -- FIX: widen the index to (product_id, order_id,
 -- order_item_id, quantity, line_total_pkr) -- order_item_id is
--- the ORDER BY tiebreak, so the sort disappears too. Every column the query touches is now in the
--- index, the plan says USING COVERING INDEX, and the table is
+-- the ORDER BY tiebreak, so the sort disappears too. Every
+-- column the query touches is now in the index, the plan says
+-- USING COVERING INDEX, and the table is
 -- never opened: lookups 1,702 -> 0. Rows examined do not change
 -- (still 1,702 entries) -- the saving is the lookups, and this
 -- lesson reports it that way instead of pretending otherwise.

@@ -1,5 +1,5 @@
 lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
-05_or_in_union,before_or_no_index,2201,c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8,36000,36000,99049,190300,13.27,SCAN orders
-05_or_in_union,after_in,2201,c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8,2201,2201,99049,39600,4.507,SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY
-05_or_in_union,extra_or_with_index,2201,c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8,2201,2201,99049,39700,4.495,SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY
-05_or_in_union,extra_union_all,2201,c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8,2201,2201,99049,37400,4.2,MERGE (UNION ALL) ;; LEFT ;; SEARCH orders USING INDEX idx_orders_status (status=?) ;; RIGHT ;; SEARCH orders USING INDEX idx_orders_status (status=?)
+05_or_in_union,before_or_no_index,2201,5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b,36000,36000,99049,190300,9.546,SCAN orders
+05_or_in_union,after_in,2201,5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b,2201,2201,99049,39600,5.312,SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY
+05_or_in_union,extra_or_with_index,2201,5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b,2201,2201,99049,39600,5.365,SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY
+05_or_in_union,extra_union_all,2201,5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b,2201,2201,99049,37400,4.343,MERGE (UNION ALL) ;; LEFT ;; SEARCH orders USING INDEX idx_orders_status (status=?) ;; RIGHT ;; SEARCH orders USING INDEX idx_orders_status (status=?)

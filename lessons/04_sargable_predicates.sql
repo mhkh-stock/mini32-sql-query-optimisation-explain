@@ -16,7 +16,14 @@
 --
 -- Pair B, LIKE: '%Kettle%' (contains) cannot seek -- the index is
 -- sorted by the start of the name, and a leading % gives it no
--- start. 'Kettle%' (prefix) SEARCHes. HONEST LIMIT: contains and
+-- start. 'Kettle%' (prefix) SEARCHes -- but only because the
+-- index below is COLLATE NOCASE: SQLite LIKE is case-insensitive
+-- for ASCII by default, and a plain BINARY index cannot serve
+-- that seek (I verified: same query, plain index, plan falls
+-- back to SCAN products; checks.py replays both). The prefix
+-- plan still sorts (TEMP B-TREE FOR ORDER BY product_id) --
+-- 18 rows, so the sort is trivial, but it is there. HONEST
+-- LIMIT: contains and
 -- prefix are different questions in general. They return the same
 -- 18 products HERE only because SAMPLE product names start with
 -- the type word and never repeat it (checked in checks.py); on
@@ -25,11 +32,21 @@
 -- SQLite), not LIKE.
 --
 -- Pair C, case: LOWER(city) = 'lahore' SCANs 10,000 customers;
--- city = 'Lahore' SEARCHes the 2,179 matches. If case really is
--- unreliable in your data, index the expression or use a
--- COLLATE NOCASE index -- do not wrap the column per query.
+-- city = 'Lahore' SEARCHes the 2,179 matches. HONEST LIMIT:
+-- these are the same question ONLY because city spelling is
+-- canonical in this pack -- src/validate.py and the schema
+-- CHECK reject 'lahore' / 'LAHORE' outright. On data where case
+-- really is unreliable, the equality rewrite silently drops
+-- rows (checks.py shows the two forms disagreeing on a
+-- synthetic mixed-case table); there, index the expression or
+-- use a COLLATE NOCASE index -- do not wrap the column per
+-- query, and do not apply this rewrite blindly.
 -- PROOF: each pair identical rows / hash; examined 36,000->1,427,
--- 600->18, 10,000->2,179.
+-- 600->18, 10,000->2,179. Table fetches for the date pair are
+-- 1,427 either way: the before plan walks all 36,000 date-index
+-- entries, but SQLite defers the table lookup (DeferredSeek)
+-- until a non-index column is output, so only June matches are
+-- fetched. The saving there is entries walked, not fetches.
 
 -- @setup: lesson_indexes
 CREATE INDEX idx_orders_order_date ON orders (order_date);

@@ -11,26 +11,26 @@ SAMPLE data only (fictional Swat Valley Stores, seed 321). 36,000 orders, 92,378
 - `LIST SUBQUERY` / `CORRELATED SCALAR SUBQUERY` -- a subquery materialised once, or re-run per outer row.
 - `MULTI-INDEX OR` -- SQLite already split an OR into per-branch seeks; rewriting it may change nothing.
 
-Read the plan for the node types and the seek columns first; only then look at timings. Timings move with the machine, cache and load -- plan shape and rows examined are the durable evidence, which is why every lesson in this pack proves (1) identical result hash, (2) rows examined / table fetches as counted equivalents, and only (3) median wall-clock as support.
+Read the plan for the node types and the seek columns first; only then look at timings. Timings move with the machine, cache and load -- plan shape and rows examined are the durable evidence, which is why every lesson in this pack proves (1) identical result hash, (2) rows examined / table fetches as counted equivalents, and only (3) median CPU time as support.
 
 ## The 10 lessons (headline pair per lesson)
 
-| # | Lesson | Rows | Examined before -> after | Table fetches before -> after | Median ms before -> after* |
+| # | Lesson | Rows | Examined before -> after | Table fetches before -> after | Median CPU ms before -> after* |
 |---|---|---|---|---|---|
-| 01 | Missing index on a filter column (`lessons/01_missing_index_filter.sql`) | 38 | 36,000 -> 38 | 36,000 -> 38 | 3.106 -> 0.06 |
-| 02 | Composite index column order (equality before range) (`lessons/02_composite_index_column_order.sql`) | 63 | 1,427 -> 63 | 63 -> 63 | 0.376 -> 0.16 |
-| 03 | Covering index (index-only scan) (`lessons/03_covering_index.sql`) | 1,702 | 1,702 -> 1,702 | 1,702 -> 0 | 2.802 -> 1.677 |
-| 04 | Sargable predicates (function, LIKE, case) (`lessons/04_sargable_predicates.sql`) | 1,427 | 36,000 -> 1,427 | 36,000 -> 1,427 | 22.935 -> 3.091 |
-| 05 | OR -> IN / UNION (and what does the work) (`lessons/05_or_in_union.sql`) | 2,201 | 36,000 -> 2,201 | 36,000 -> 2,201 | 13.27 -> 4.507 |
-| 06 | NOT IN vs NOT EXISTS (the NULL trap) (`lessons/06_not_in_vs_not_exists_nulls.sql`) | 1,177 | 42,226 -> 10,000 | 42,226 -> 10,000 | 20.679 -> 4.486 |
-| 07 | Join order and the foreign-key index (`lessons/07_join_fk_index.sql`) | 76 | 92,378 -> 76 | 184,832 -> 181 | 10.979 -> 0.143 |
-| 08 | GROUP BY with a sorted covering index (`lessons/08_group_by_sorted_index.sql`) | 16 | 36,000 -> 36,000 | 36,000 -> 0 | 34.227 -> 5.823 |
-| 09 | SELECT only the columns you need (`lessons/09_select_only_needed_columns.sql`) | 1,235 | 1,235 -> 1,235 | 1,235 -> 0 | 4.825 -> 1.406 |
-| 10 | Pagination: OFFSET vs keyset (`lessons/10_pagination_offset_vs_keyset.sql`) | 20 | 20,020 -> 20 | 20 -> 20 | 1.121 -> 0.035 |
+| 01 | Missing index on a filter column (`lessons/01_missing_index_filter.sql`) | 38 | 36,000 -> 38 | 36,000 -> 38 | 4.834 -> 0.06 |
+| 02 | Composite index column order (equality before range) (`lessons/02_composite_index_column_order.sql`) | 63 | 1,427 -> 63 | 63 -> 63 | 0.353 -> 0.1 |
+| 03 | Covering index (index-only scan) (`lessons/03_covering_index.sql`) | 1,702 | 1,702 -> 1,702 | 1,702 -> 0 | 3.462 -> 2.144 |
+| 04 | Sargable predicates (function, LIKE, case) (`lessons/04_sargable_predicates.sql`) | 1,427 | 36,000 -> 1,427 | 1,427 -> 1,427 | 17.915 -> 3.353 |
+| 05 | OR -> IN / UNION (and what does the work) (`lessons/05_or_in_union.sql`) | 2,201 | 36,000 -> 2,201 | 36,000 -> 2,201 | 9.546 -> 5.312 |
+| 06 | NOT IN vs NOT EXISTS (the NULL trap) (`lessons/06_not_in_vs_not_exists_nulls.sql`) | 1,177 | 42,226 -> 18,823 | 42,226 -> 10,000 | 20.737 -> 4.8 |
+| 07 | Join order and the foreign-key index (`lessons/07_join_fk_index.sql`) | 76 | 92,378 -> 105 | 184,832 -> 181 | 11.901 -> 0.146 |
+| 08 | GROUP BY with a sorted covering index (`lessons/08_group_by_sorted_index.sql`) | 16 | 36,000 -> 36,000 | 36,000 -> 0 | 35.745 -> 6.041 |
+| 09 | SELECT only the columns you need (`lessons/09_select_only_needed_columns.sql`) | 1,235 | 1,235 -> 1,235 | 1,235 -> 0 | 6.147 -> 1.681 |
+| 10 | Pagination: OFFSET vs keyset (`lessons/10_pagination_offset_vs_keyset.sql`) | 20 | 20,020 -> 20 | 20 -> 20 | 1.15 -> 0.058 |
 
-\* Median of 5 runs on the build machine; machine-dependent, supporting evidence only.
+\* Median CPU time of 5 runs on the build machine; machine-dependent, supporting evidence only.
 
-Lesson 6's buggy NOT IN variant returns 0 rows (the NULL trap) and is excluded from the identical-result proof on purpose. Lesson 9's proof hashes the four shared columns because the column lists differ by design. Lessons 3, 8 and 9 examine the same number of rows before and after; their saving is table fetches (and, in 9, bytes returned), reported as such.
+Lesson 6's buggy NOT IN variant returns 0 rows (the NULL trap) and is excluded from the identical-result proof on purpose; its headline pair is the corrected NOT IN against NOT EXISTS. The LEFT JOIN twin of NOT EXISTS examines 42,226 entries -- it walks every matching payment entry instead of stopping at the first -- so NOT EXISTS is the cheaper correct form here, not just the clearer one. Lesson 9's proof hashes the four shared columns because the column lists differ by design. Lessons 3, 8 and 9 examine the same number of rows before and after; their saving is table fetches (and, in 9, bytes returned), reported as such.
 
 ## Index design rules (what the lessons add up to)
 
@@ -47,14 +47,14 @@ Lesson 6's buggy NOT IN variant returns 0 rows (the NULL trap) and is excluded f
 
 ## When indexes hurt
 
-Inserting 5,000 orders into a copy of this database, median of 5 (timing machine-dependent; index bytes from dbstat, deterministic):
+Inserting 5,000 orders into a copy of this database, median of 5 (timing machine-dependent; index bytes from dbstat on the 36,000-order database before the batch, deterministic):
 
 | Secondary indexes on orders | Index size | Median insert ms | vs no index |
 |---|---|---|---|
-| 0 | 0.00 MB | 41.2 | 1.0x |
-| 1 | 1.10 MB | 46.8 | 1.14x |
-| 3 | 3.28 MB | 61.9 | 1.5x |
-| 5 | 5.07 MB | 72.4 | 1.76x |
+| 0 | 0.00 MB | 66.3 | 1.0x |
+| 1 | 1.10 MB | 73.5 | 1.11x |
+| 3 | 3.28 MB | 82.5 | 1.24x |
+| 5 | 5.07 MB | 93.1 | 1.4x |
 
 Every index is a second copy of its columns that every INSERT/UPDATE/DELETE must maintain, plus storage and cache pressure. Index for the queries you actually run; drop indexes nothing uses; be suspicious of indexing low-selectivity columns alone (a status index helps here only because Refunded/Pending are rare -- for Completed at 86% of rows the planner may rightly prefer a scan).
 
@@ -62,6 +62,6 @@ Every index is a second copy of its columns that every INSERT/UPDATE/DELETE must
 
 - SAMPLE data with planted traps; sizes and skew are chosen so plans are visible, not measured from a real store.
 - Plans are SQLite plans. The principles (seek vs scan, covering, sargable, keyset) transfer to Postgres/MySQL; syntax and planner details differ (INCLUDE, EXPLAIN ANALYZE output, index types).
-- Rows examined / table fetches are counted equivalents defined per lesson (see src/build.py registry), not a hardware counter. VM instruction counts are approximate (progress-handler granularity).
-- Median ms values are from one build machine and will differ elsewhere; no headline claim rests on them.
+- Rows examined / table fetches are counted equivalents defined per lesson (see src/build.py registry), not a hardware counter: examined = table rows scanned plus secondary-index entries walked over every access path (correlated searches included); fetches = table rows actually read (DeferredSeek means a non-covering index fetches one row per match, not per entry walked). VM instruction counts are approximate (progress-handler granularity). Bytes returned is pipe-joined UTF-8 plus a newline per row, a serialisation equivalent.
+- Median CPU ms values are from one build machine and will differ elsewhere; no headline claim rests on them.
 - One database size, one skew profile. At 10x or 0.1x the data, some planner choices flip -- which is itself the lesson: measure on data shaped like yours.

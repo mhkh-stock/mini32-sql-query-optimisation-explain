@@ -14,24 +14,31 @@
 -- Lesson 6 is built on what that does to NOT IN.
 --
 -- Inputs are validated by src/validate.py before loading (governed
--- statuses/channels/methods, positive integer PKR amounts, totals
--- reconciling to order lines, no orphans or conflicting
--- duplicates); the constraints below are a second line of defence.
+-- statuses/channels/methods/cities, positive integer PKR amounts,
+-- totals reconciling to order lines, unique SKUs/emails, one
+-- payment per order matching the order's customer/status/total,
+-- no orphans or conflicting duplicates); the constraints below
+-- are a second line of defence. City case is canonical on
+-- purpose: Lesson 4's LOWER(city) rewrite is only equivalent
+-- under that rule, so I enforce it instead of assuming it.
 --
 -- demo.db is rebuilt by src/build.py and is NOT uploaded to GitHub.
 
 CREATE TABLE customers (
     customer_id   INTEGER PRIMARY KEY,
     customer_name TEXT NOT NULL,
-    city          TEXT NOT NULL,
+    city          TEXT NOT NULL CHECK (city IN (
+        'Lahore', 'Karachi', 'Islamabad', 'Peshawar', 'Multan',
+        'Faisalabad', 'Rawalpindi', 'Quetta', 'Sialkot',
+        'Hyderabad')),
     segment       TEXT NOT NULL CHECK (segment IN ('Retail', 'Wholesale')),
-    email         TEXT NOT NULL,
+    email         TEXT NOT NULL,  -- unique, enforced by validate.py
     signup_date   TEXT NOT NULL
 );
 
 CREATE TABLE products (
     product_id     INTEGER PRIMARY KEY,
-    sku            TEXT NOT NULL,
+    sku            TEXT NOT NULL,  -- unique, enforced by validate.py
     product_name   TEXT NOT NULL,
     category       TEXT NOT NULL,
     brand          TEXT NOT NULL,
@@ -47,13 +54,17 @@ CREATE TABLE orders (
         CHECK (status IN ('Completed', 'Cancelled', 'Refunded', 'Pending')),
     channel          TEXT NOT NULL
         CHECK (channel IN ('Online', 'App', 'Store', 'Phone')),
-    warehouse_city   TEXT NOT NULL,
+    warehouse_city   TEXT NOT NULL CHECK (warehouse_city IN (
+        'Lahore', 'Karachi', 'Islamabad', 'Peshawar', 'Multan',
+        'Faisalabad', 'Rawalpindi', 'Quetta', 'Sialkot',
+        'Hyderabad')),
     subtotal_pkr     INTEGER NOT NULL CHECK (subtotal_pkr > 0),
     discount_pkr     INTEGER NOT NULL CHECK (discount_pkr >= 0),
     shipping_pkr     INTEGER NOT NULL CHECK (shipping_pkr >= 0),
     total_pkr        INTEGER NOT NULL CHECK (total_pkr > 0),
     shipping_address TEXT NOT NULL,
-    customer_note    TEXT NOT NULL
+    customer_note    TEXT NOT NULL,
+    CHECK (discount_pkr <= subtotal_pkr)
 );
 
 CREATE TABLE order_items (

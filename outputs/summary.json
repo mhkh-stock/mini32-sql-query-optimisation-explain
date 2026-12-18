@@ -2,7 +2,7 @@
   "pack": "Mini #32 \u2014 SQL Query Optimisation & EXPLAIN Pack",
   "store_sample": "Swat Valley Stores (fictional, SAMPLE data only)",
   "engine": "SQLite (EXPLAIN QUERY PLAN); principles transfer to Postgres/MySQL, syntax differs",
-  "evidence_standard": "identical result SHA-256 + counted rows examined / table fetches + asserted plan nodes; median ms is machine-dependent support only",
+  "evidence_standard": "identical result SHA-256 + counted rows examined / table fetches + asserted plan nodes; median CPU ms is machine-dependent support only",
   "raw": {
     "customers": 10000,
     "products": 600,
@@ -57,12 +57,12 @@
       "variants": {
         "before": {
           "rows_returned": 38,
-          "result_sha256": "ef9b9eba1e6433c76edeb6a6c93f3d2693f8183026937c7e492c533961540c16",
+          "result_sha256": "14f07cec097102ecdd443c43f0dae2b985ff6319c6c5c1bf4f51360ebb88cd49",
           "rows_examined": 36000,
           "table_row_fetches": 36000,
           "bytes_returned": 1587,
           "vm_instructions_approx": 108500,
-          "median_ms": 3.106,
+          "median_ms": 4.834,
           "plan": "SCAN orders ;; USE TEMP B-TREE FOR ORDER BY",
           "columns": [
             "order_id",
@@ -73,7 +73,7 @@
         },
         "after": {
           "rows_returned": 38,
-          "result_sha256": "ef9b9eba1e6433c76edeb6a6c93f3d2693f8183026937c7e492c533961540c16",
+          "result_sha256": "14f07cec097102ecdd443c43f0dae2b985ff6319c6c5c1bf4f51360ebb88cd49",
           "rows_examined": 38,
           "table_row_fetches": 38,
           "bytes_returned": 1587,
@@ -89,7 +89,7 @@
         }
       },
       "examined_reduction_x": 947.4,
-      "median_ms_speedup_x": 51.8
+      "median_ms_speedup_x": 80.3
     },
     {
       "stem": "02_composite_index_column_order",
@@ -111,12 +111,12 @@
       "variants": {
         "before": {
           "rows_returned": 63,
-          "result_sha256": "cf2899d3dff7862a6d79ba28bfb7b351fe4cf54bafbbc9d14c2ee0680d31c538",
+          "result_sha256": "3ad1de01c8ebfb9a2991e38af10cde8eb3959e0934be0fe75e6f92ca2c998b31",
           "rows_examined": 1427,
           "table_row_fetches": 63,
           "bytes_returned": 2292,
           "vm_instructions_approx": 8600,
-          "median_ms": 0.376,
+          "median_ms": 0.353,
           "plan": "SEARCH orders USING INDEX idx_orders_date_status (order_date>? AND order_date<?) ;; USE TEMP B-TREE FOR RIGHT PART OF ORDER BY",
           "columns": [
             "order_id",
@@ -127,12 +127,12 @@
         },
         "after": {
           "rows_returned": 63,
-          "result_sha256": "cf2899d3dff7862a6d79ba28bfb7b351fe4cf54bafbbc9d14c2ee0680d31c538",
+          "result_sha256": "3ad1de01c8ebfb9a2991e38af10cde8eb3959e0934be0fe75e6f92ca2c998b31",
           "rows_examined": 63,
           "table_row_fetches": 63,
           "bytes_returned": 2292,
           "vm_instructions_approx": 500,
-          "median_ms": 0.16,
+          "median_ms": 0.1,
           "plan": "SEARCH orders USING INDEX idx_orders_status_date (status=? AND order_date>? AND order_date<?)",
           "columns": [
             "order_id",
@@ -143,7 +143,7 @@
         }
       },
       "examined_reduction_x": 22.7,
-      "median_ms_speedup_x": 2.4
+      "median_ms_speedup_x": 3.5
     },
     {
       "stem": "03_covering_index",
@@ -165,12 +165,12 @@
       "variants": {
         "before": {
           "rows_returned": 1702,
-          "result_sha256": "4271ec0ab412d5823ed911f84e7cb6a035777246f07f00fd9f9319117513045e",
+          "result_sha256": "e90c87354f2c62f7a8b7f16d804e056d9816274cb7fdf8f75525911ebd335fa1",
           "rows_examined": 1702,
           "table_row_fetches": 1702,
           "bytes_returned": 23297,
           "vm_instructions_approx": 25500,
-          "median_ms": 2.802,
+          "median_ms": 3.462,
           "plan": "SEARCH order_items USING INDEX idx_items_product (product_id=?) ;; USE TEMP B-TREE FOR ORDER BY",
           "columns": [
             "order_id",
@@ -180,12 +180,12 @@
         },
         "after": {
           "rows_returned": 1702,
-          "result_sha256": "4271ec0ab412d5823ed911f84e7cb6a035777246f07f00fd9f9319117513045e",
+          "result_sha256": "e90c87354f2c62f7a8b7f16d804e056d9816274cb7fdf8f75525911ebd335fa1",
           "rows_examined": 1702,
           "table_row_fetches": 0,
           "bytes_returned": 23297,
           "vm_instructions_approx": 10200,
-          "median_ms": 1.677,
+          "median_ms": 2.144,
           "plan": "SEARCH order_items USING COVERING INDEX idx_items_product_covering (product_id=?)",
           "columns": [
             "order_id",
@@ -195,7 +195,7 @@
         }
       },
       "examined_reduction_x": 1.0,
-      "median_ms_speedup_x": 1.7
+      "median_ms_speedup_x": 1.6
     },
     {
       "stem": "04_sargable_predicates",
@@ -226,12 +226,12 @@
       "variants": {
         "before_date_function": {
           "rows_returned": 1427,
-          "result_sha256": "30549843e8de34411c3bd2a6528f52e71e458b40cb24572a156cef66dde5a6c6",
+          "result_sha256": "f436977d69e845a321902f47836744950dfa96d7549f187cd331dd488960d2c7",
           "rows_examined": 36000,
-          "table_row_fetches": 36000,
+          "table_row_fetches": 1427,
           "bytes_returned": 51942,
           "vm_instructions_approx": 187100,
-          "median_ms": 22.935,
+          "median_ms": 17.915,
           "plan": "SCAN orders USING INDEX idx_orders_order_date",
           "columns": [
             "order_id",
@@ -242,12 +242,12 @@
         },
         "after_date_range": {
           "rows_returned": 1427,
-          "result_sha256": "30549843e8de34411c3bd2a6528f52e71e458b40cb24572a156cef66dde5a6c6",
+          "result_sha256": "f436977d69e845a321902f47836744950dfa96d7549f187cd331dd488960d2c7",
           "rows_examined": 1427,
           "table_row_fetches": 1427,
           "bytes_returned": 51942,
           "vm_instructions_approx": 11400,
-          "median_ms": 3.091,
+          "median_ms": 3.353,
           "plan": "SEARCH orders USING INDEX idx_orders_order_date (order_date>? AND order_date<?)",
           "columns": [
             "order_id",
@@ -258,12 +258,12 @@
         },
         "before_like_contains": {
           "rows_returned": 18,
-          "result_sha256": "aa8f507421c0fddf794efafa21829d31044092cc746c9c669fbdc01b5a346fbf",
+          "result_sha256": "04da1f71a7ad0562d589ac0bbd1b5763d56ba2533685eaaf351d5c75d5d346ce",
           "rows_examined": 600,
           "table_row_fetches": 600,
           "bytes_returned": 647,
           "vm_instructions_approx": 2500,
-          "median_ms": 0.089,
+          "median_ms": 0.084,
           "plan": "SCAN products",
           "columns": [
             "product_id",
@@ -274,12 +274,12 @@
         },
         "after_like_prefix": {
           "rows_returned": 18,
-          "result_sha256": "aa8f507421c0fddf794efafa21829d31044092cc746c9c669fbdc01b5a346fbf",
+          "result_sha256": "04da1f71a7ad0562d589ac0bbd1b5763d56ba2533685eaaf351d5c75d5d346ce",
           "rows_examined": 18,
           "table_row_fetches": 18,
           "bytes_returned": 647,
           "vm_instructions_approx": 300,
-          "median_ms": 0.031,
+          "median_ms": 0.032,
           "plan": "SEARCH products USING INDEX idx_products_name (product_name>? AND product_name<?) ;; USE TEMP B-TREE FOR ORDER BY",
           "columns": [
             "product_id",
@@ -290,12 +290,12 @@
         },
         "before_lower_city": {
           "rows_returned": 2179,
-          "result_sha256": "89598572ed534226221ea6aa820b83a33c54780d78140d88c5142aa6dc965b85",
+          "result_sha256": "693275255e73fad41eb6d3e153f82cba275ef9dbdbceb7429de6f59720ad0851",
           "rows_examined": 10000,
           "table_row_fetches": 10000,
           "bytes_returned": 53321,
           "vm_instructions_approx": 48700,
-          "median_ms": 3.844,
+          "median_ms": 4.045,
           "plan": "SCAN customers",
           "columns": [
             "customer_id",
@@ -305,12 +305,12 @@
         },
         "after_city_equality": {
           "rows_returned": 2179,
-          "result_sha256": "89598572ed534226221ea6aa820b83a33c54780d78140d88c5142aa6dc965b85",
+          "result_sha256": "693275255e73fad41eb6d3e153f82cba275ef9dbdbceb7429de6f59720ad0851",
           "rows_examined": 2179,
           "table_row_fetches": 2179,
           "bytes_returned": 53321,
           "vm_instructions_approx": 15300,
-          "median_ms": 2.518,
+          "median_ms": 2.628,
           "plan": "SEARCH customers USING INDEX idx_customers_city (city=?)",
           "columns": [
             "customer_id",
@@ -320,7 +320,7 @@
         }
       },
       "examined_reduction_x": 25.2,
-      "median_ms_speedup_x": 7.4
+      "median_ms_speedup_x": 5.3
     },
     {
       "stem": "05_or_in_union",
@@ -343,12 +343,12 @@
       "variants": {
         "before_or_no_index": {
           "rows_returned": 2201,
-          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "result_sha256": "5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b",
           "rows_examined": 36000,
           "table_row_fetches": 36000,
           "bytes_returned": 99049,
           "vm_instructions_approx": 190300,
-          "median_ms": 13.27,
+          "median_ms": 9.546,
           "plan": "SCAN orders",
           "columns": [
             "order_id",
@@ -360,12 +360,12 @@
         },
         "after_in": {
           "rows_returned": 2201,
-          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "result_sha256": "5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b",
           "rows_examined": 2201,
           "table_row_fetches": 2201,
           "bytes_returned": 99049,
           "vm_instructions_approx": 39600,
-          "median_ms": 4.507,
+          "median_ms": 5.312,
           "plan": "SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY",
           "columns": [
             "order_id",
@@ -377,12 +377,12 @@
         },
         "extra_or_with_index": {
           "rows_returned": 2201,
-          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "result_sha256": "5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b",
           "rows_examined": 2201,
           "table_row_fetches": 2201,
           "bytes_returned": 99049,
-          "vm_instructions_approx": 39700,
-          "median_ms": 4.495,
+          "vm_instructions_approx": 39600,
+          "median_ms": 5.365,
           "plan": "SEARCH orders USING INDEX idx_orders_status (status=?) ;; USE TEMP B-TREE FOR ORDER BY",
           "columns": [
             "order_id",
@@ -394,12 +394,12 @@
         },
         "extra_union_all": {
           "rows_returned": 2201,
-          "result_sha256": "c54ffccd5d66e21000776c2a225c43e3d230e9fc65765e0992e51e6354c5f5b8",
+          "result_sha256": "5f6d21d65b1806c1c4eb8c9aa2b6dd95d5deb507bdb0ec91615d6e76f603155b",
           "rows_examined": 2201,
           "table_row_fetches": 2201,
           "bytes_returned": 99049,
           "vm_instructions_approx": 37400,
-          "median_ms": 4.2,
+          "median_ms": 4.343,
           "plan": "MERGE (UNION ALL) ;; LEFT ;; SEARCH orders USING INDEX idx_orders_status (status=?) ;; RIGHT ;; SEARCH orders USING INDEX idx_orders_status (status=?)",
           "columns": [
             "order_id",
@@ -411,7 +411,7 @@
         }
       },
       "examined_reduction_x": 16.4,
-      "median_ms_speedup_x": 2.9
+      "median_ms_speedup_x": 1.8
     },
     {
       "stem": "06_not_in_vs_not_exists_nulls",
@@ -433,12 +433,12 @@
       "variants": {
         "buggy_not_in": {
           "rows_returned": 0,
-          "result_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "result_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
           "rows_examined": 42624,
           "table_row_fetches": 42624,
           "bytes_returned": 0,
           "vm_instructions_approx": 245200,
-          "median_ms": 19.566,
+          "median_ms": 22.053,
           "plan": "SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments",
           "columns": [
             "customer_id",
@@ -448,12 +448,12 @@
         },
         "fixed_not_in": {
           "rows_returned": 1177,
-          "result_sha256": "2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2",
+          "result_sha256": "202b4d033aa99f111c6df8756ffe62c05c62a6cfc6ede13a629a307b5a93e306",
           "rows_examined": 42226,
           "table_row_fetches": 42226,
           "bytes_returned": 30650,
           "vm_instructions_approx": 309300,
-          "median_ms": 20.679,
+          "median_ms": 20.737,
           "plan": "SCAN customers ;; LIST SUBQUERY 1 ;; SCAN payments",
           "columns": [
             "customer_id",
@@ -463,12 +463,12 @@
         },
         "after_not_exists": {
           "rows_returned": 1177,
-          "result_sha256": "2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2",
-          "rows_examined": 10000,
+          "result_sha256": "202b4d033aa99f111c6df8756ffe62c05c62a6cfc6ede13a629a307b5a93e306",
+          "rows_examined": 18823,
           "table_row_fetches": 10000,
           "bytes_returned": 30650,
           "vm_instructions_approx": 112400,
-          "median_ms": 4.486,
+          "median_ms": 4.8,
           "plan": "SCAN c ;; CORRELATED SCALAR SUBQUERY 1 ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?)",
           "columns": [
             "customer_id",
@@ -478,12 +478,12 @@
         },
         "extra_left_join": {
           "rows_returned": 1177,
-          "result_sha256": "2763a54b4c4d3c6e62f3929ca83b60a92eb50028b6d86fffb76651def94498e2",
-          "rows_examined": 10000,
+          "result_sha256": "202b4d033aa99f111c6df8756ffe62c05c62a6cfc6ede13a629a307b5a93e306",
+          "rows_examined": 42226,
           "table_row_fetches": 10000,
           "bytes_returned": 30650,
           "vm_instructions_approx": 224100,
-          "median_ms": 6.78,
+          "median_ms": 7.139,
           "plan": "SCAN c ;; SEARCH p USING COVERING INDEX idx_payments_customer (customer_id=?) LEFT-JOIN",
           "columns": [
             "customer_id",
@@ -492,8 +492,8 @@
           ]
         }
       },
-      "examined_reduction_x": 4.2,
-      "median_ms_speedup_x": 4.6
+      "examined_reduction_x": 2.2,
+      "median_ms_speedup_x": 4.3
     },
     {
       "stem": "07_join_fk_index",
@@ -516,12 +516,12 @@
       "variants": {
         "before": {
           "rows_returned": 76,
-          "result_sha256": "1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c",
+          "result_sha256": "8cfaad1982e0f2d1a78278d2a9c14ad2301b21a2398aa315edda85ad95337fde",
           "rows_examined": 92378,
           "table_row_fetches": 184832,
           "bytes_returned": 3955,
           "vm_instructions_approx": 463300,
-          "median_ms": 10.979,
+          "median_ms": 11.901,
           "plan": "SCAN i ;; SEARCH o USING INTEGER PRIMARY KEY (rowid=?) ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?) ;; USE TEMP B-TREE FOR ORDER BY",
           "columns": [
             "order_id",
@@ -533,12 +533,12 @@
         },
         "half_fix": {
           "rows_returned": 76,
-          "result_sha256": "1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c",
-          "rows_examined": 2678962,
+          "result_sha256": "8cfaad1982e0f2d1a78278d2a9c14ad2301b21a2398aa315edda85ad95337fde",
+          "rows_examined": 2678991,
           "table_row_fetches": 2679067,
           "bytes_returned": 3955,
           "vm_instructions_approx": 10716600,
-          "median_ms": 228.843,
+          "median_ms": 264.102,
           "plan": "SEARCH o USING INDEX idx_orders_customer (customer_id=?) ;; SCAN i ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?)",
           "columns": [
             "order_id",
@@ -550,12 +550,12 @@
         },
         "after": {
           "rows_returned": 76,
-          "result_sha256": "1c4423cbd554485581317309073190399c94dc03e4935a5d8253a56cd961521c",
-          "rows_examined": 76,
+          "result_sha256": "8cfaad1982e0f2d1a78278d2a9c14ad2301b21a2398aa315edda85ad95337fde",
+          "rows_examined": 105,
           "table_row_fetches": 181,
           "bytes_returned": 3955,
           "vm_instructions_approx": 1000,
-          "median_ms": 0.143,
+          "median_ms": 0.146,
           "plan": "SEARCH o USING INDEX idx_orders_customer (customer_id=?) ;; SEARCH i USING INDEX idx_items_order (order_id=?) ;; SEARCH p USING INTEGER PRIMARY KEY (rowid=?)",
           "columns": [
             "order_id",
@@ -566,8 +566,8 @@
           ]
         }
       },
-      "examined_reduction_x": 1215.5,
-      "median_ms_speedup_x": 76.8
+      "examined_reduction_x": 879.8,
+      "median_ms_speedup_x": 81.6
     },
     {
       "stem": "08_group_by_sorted_index",
@@ -588,34 +588,34 @@
       "variants": {
         "before": {
           "rows_returned": 16,
-          "result_sha256": "76934187e81afffb609c92e18939d12cf47fd82ee7fdb73eef7ce7f08f1d4c50",
+          "result_sha256": "eac552d2391b8841f9a2ce3de1f506e048052b987ff254e641df1f16e6fe3fd0",
           "rows_examined": 36000,
           "table_row_fetches": 36000,
           "bytes_returned": 452,
           "vm_instructions_approx": 612300,
-          "median_ms": 34.227,
+          "median_ms": 35.745,
           "plan": "SCAN orders ;; USE TEMP B-TREE FOR GROUP BY",
           "columns": [
             "status",
             "channel",
             "orders",
-            "revenue_pkr"
+            "order_value_pkr"
           ]
         },
         "after": {
           "rows_returned": 16,
-          "result_sha256": "76934187e81afffb609c92e18939d12cf47fd82ee7fdb73eef7ce7f08f1d4c50",
+          "result_sha256": "eac552d2391b8841f9a2ce3de1f506e048052b987ff254e641df1f16e6fe3fd0",
           "rows_examined": 36000,
           "table_row_fetches": 0,
           "bytes_returned": 452,
           "vm_instructions_approx": 360300,
-          "median_ms": 5.823,
+          "median_ms": 6.041,
           "plan": "SCAN orders USING COVERING INDEX idx_orders_status_channel_total",
           "columns": [
             "status",
             "channel",
             "orders",
-            "revenue_pkr"
+            "order_value_pkr"
           ]
         }
       },
@@ -642,12 +642,12 @@
       "variants": {
         "before_select_star": {
           "rows_returned": 1235,
-          "result_sha256": "7a96d96910e31e84894018f84b5f2360ad384de1f9cbed2f459937c02cac60ff",
+          "result_sha256": "ab2378351cd89666b6baae0bbd5f74a489a5bfe75d02f6b272e33264d70bc181",
           "rows_examined": 1235,
           "table_row_fetches": 1235,
           "bytes_returned": 210197,
           "vm_instructions_approx": 19800,
-          "median_ms": 4.825,
+          "median_ms": 6.147,
           "plan": "SEARCH orders USING INDEX idx_orders_status_date (status=? AND order_date>? AND order_date<?)",
           "columns": [
             "order_id",
@@ -666,12 +666,12 @@
         },
         "after_narrow_columns": {
           "rows_returned": 1235,
-          "result_sha256": "7a96d96910e31e84894018f84b5f2360ad384de1f9cbed2f459937c02cac60ff",
+          "result_sha256": "ab2378351cd89666b6baae0bbd5f74a489a5bfe75d02f6b272e33264d70bc181",
           "rows_examined": 1235,
           "table_row_fetches": 0,
           "bytes_returned": 44952,
           "vm_instructions_approx": 8700,
-          "median_ms": 1.406,
+          "median_ms": 1.681,
           "plan": "SEARCH orders USING COVERING INDEX idx_orders_ops_covering (status=? AND order_date>? AND order_date<?)",
           "columns": [
             "order_id",
@@ -682,7 +682,7 @@
         }
       },
       "examined_reduction_x": 1.0,
-      "median_ms_speedup_x": 3.4
+      "median_ms_speedup_x": 3.7
     },
     {
       "stem": "10_pagination_offset_vs_keyset",
@@ -703,12 +703,12 @@
       "variants": {
         "before_offset": {
           "rows_returned": 20,
-          "result_sha256": "acc5ec64b2679992a3b37ea0ce210ed7d537e006272ccf9e340076640baffb6d",
+          "result_sha256": "c7bf3e01a4e2aef1fe17cd2adfc92a53f578513621d17ee3a576661607f34992",
           "rows_examined": 20020,
           "table_row_fetches": 20,
           "bytes_returned": 921,
           "vm_instructions_approx": 60200,
-          "median_ms": 1.121,
+          "median_ms": 1.15,
           "plan": "SCAN orders USING INDEX idx_orders_newest",
           "columns": [
             "order_id",
@@ -720,12 +720,12 @@
         },
         "after_keyset": {
           "rows_returned": 20,
-          "result_sha256": "acc5ec64b2679992a3b37ea0ce210ed7d537e006272ccf9e340076640baffb6d",
+          "result_sha256": "c7bf3e01a4e2aef1fe17cd2adfc92a53f578513621d17ee3a576661607f34992",
           "rows_examined": 20,
           "table_row_fetches": 20,
           "bytes_returned": 921,
           "vm_instructions_approx": 300,
-          "median_ms": 0.035,
+          "median_ms": 0.058,
           "plan": "SEARCH orders USING INDEX idx_orders_newest (order_date<?)",
           "columns": [
             "order_id",
@@ -737,7 +737,7 @@
         }
       },
       "examined_reduction_x": 1001.0,
-      "median_ms_speedup_x": 32.0
+      "median_ms_speedup_x": 20.0
     }
   ],
   "write_cost": [
@@ -745,35 +745,35 @@
       "secondary_indexes": 0,
       "index_bytes": 0,
       "insert_batch_rows": 5000,
-      "median_insert_ms": 41.2,
+      "median_insert_ms": 66.3,
       "insert_cost_vs_no_index_x": 1.0
     },
     {
       "secondary_indexes": 1,
       "index_bytes": 1097728,
       "insert_batch_rows": 5000,
-      "median_insert_ms": 46.8,
-      "insert_cost_vs_no_index_x": 1.14
+      "median_insert_ms": 73.5,
+      "insert_cost_vs_no_index_x": 1.11
     },
     {
       "secondary_indexes": 3,
       "index_bytes": 3276800,
       "insert_batch_rows": 5000,
-      "median_insert_ms": 61.9,
-      "insert_cost_vs_no_index_x": 1.5
+      "median_insert_ms": 82.5,
+      "insert_cost_vs_no_index_x": 1.24
     },
     {
       "secondary_indexes": 5,
       "index_bytes": 5070848,
       "insert_batch_rows": 5000,
-      "median_insert_ms": 72.4,
-      "insert_cost_vs_no_index_x": 1.76
+      "median_insert_ms": 93.1,
+      "insert_cost_vs_no_index_x": 1.4
     }
   ],
   "biggest_examined_reduction": {
-    "lesson": "07_join_fk_index",
-    "x": 1215.5,
-    "before": 92378,
-    "after": 76
+    "lesson": "10_pagination_offset_vs_keyset",
+    "x": 1001.0,
+    "before": 20020,
+    "after": 20
   }
 }

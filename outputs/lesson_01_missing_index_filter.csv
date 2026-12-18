@@ -1,3 +1,3 @@
 lesson,variant,rows_returned,result_sha256,rows_examined,table_row_fetches,bytes_returned,vm_instructions_approx,median_ms,plan
-01_missing_index_filter,before,38,ef9b9eba1e6433c76edeb6a6c93f3d2693f8183026937c7e492c533961540c16,36000,36000,1587,108500,3.106,SCAN orders ;; USE TEMP B-TREE FOR ORDER BY
-01_missing_index_filter,after,38,ef9b9eba1e6433c76edeb6a6c93f3d2693f8183026937c7e492c533961540c16,38,38,1587,300,0.06,SEARCH orders USING INDEX idx_orders_customer_date (customer_id=?)
+01_missing_index_filter,before,38,14f07cec097102ecdd443c43f0dae2b985ff6319c6c5c1bf4f51360ebb88cd49,36000,36000,1587,108500,4.834,SCAN orders ;; USE TEMP B-TREE FOR ORDER BY
+01_missing_index_filter,after,38,14f07cec097102ecdd443c43f0dae2b985ff6319c6c5c1bf4f51360ebb88cd49,38,38,1587,300,0.06,SEARCH orders USING INDEX idx_orders_customer_date (customer_id=?)

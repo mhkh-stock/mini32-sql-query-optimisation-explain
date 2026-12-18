@@ -2,3 +2,5 @@
 data/demo.db
 __pycache__/
 *.pyc
+data/demo.tmp.db
+.build-stage-*/

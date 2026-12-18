@@ -30,7 +30,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SEED = 321
 N_CUSTOMERS = 10_000
-ACTIVE_CUSTOMERS = 9_200          # the rest never order
+ACTIVE_CUSTOMERS = 9_200          # ids above this never order;
+# some inside the pool are also never picked (1,057 of 10,000
+# customers have no order in the shipped SAMPLE data)
 N_PRODUCTS = 600
 N_ORDERS = 36_000
 WINDOW_START = date(2023, 1, 1)
@@ -152,9 +154,10 @@ def generate(outdir):
             payment_id += 1
             # ~1.2% legacy guest-checkout rows: customer_id NULL
             pay_cid = "" if rng.random() < 0.012 else cid
-            pdate = odate + timedelta(days=rng.randint(0, 2))
-            if pdate > WINDOW_END + timedelta(days=2):
-                pdate = WINDOW_END
+            # clamp inside the stated window: a payment for a
+            # late-December order must not spill into January
+            pdate = min(odate + timedelta(days=rng.randint(0, 2)),
+                        WINDOW_END)
             payments.append([payment_id, oid, pay_cid, pdate.isoformat(),
                              rng.choices(["Card", "Cash", "Bank",
                                           "Wallet"], [40, 30, 15, 15])[0],

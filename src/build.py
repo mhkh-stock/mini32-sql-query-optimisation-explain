@@ -13,11 +13,27 @@ Evidence standard (the point of the pack):
   shared-columns hash are the stated exceptions).
 * WORK REDUCED, deterministic first: rows_examined and
   table_row_fetches are counted equivalents defined per variant
-  below (a SCAN examines every row; a SEARCH examines the index
-  entries it walks; a non-covering index fetches one table row
-  per match; a covering index fetches none). Plan node types
+  below. rows_examined = table rows scanned + secondary-index
+  entries walked, summed over every access path in the plan,
+  correlated searches included (so Lesson 6's NOT EXISTS counts
+  the payment-index entries it actually visits, and Lesson 7's
+  after counts both indexes). Primary-key probes and the
+  ephemeral IN-list probe are not index entries; they show up
+  in table_row_fetches instead. table_row_fetches = table rows
+  actually read: every row of a table SCAN, one per primary-key
+  probe, and -- because SQLite defers the table lookup until a
+  non-index column is needed (DeferredSeek) -- one per MATCH
+  for a non-covering index, not one per entry walked. A
+  covering index fetches none. I corrected three counts on
+  18 Dec 2026 after re-auditing this definition against the
+  plans: Lesson 4's date-function variant fetches 1,427 rows
+  (the June matches), not 36,000; Lesson 6's NOT EXISTS
+  examines 18,823, not 10,000 (and its LEFT JOIN twin examines
+  42,226 -- it walks every matching payment entry); Lesson 7's
+  after examines 105 index entries, not 76. Plan node types
   (SCAN vs SEARCH, COVERING, TEMP B-TREE) are asserted.
-* Wall-clock median-of-5 is supporting evidence only, labelled
+* Median-of-5 CPU-time (process_time) is supporting evidence
+  only, labelled
   machine-dependent wherever it appears. VM instruction counts
   (sqlite3 progress handler) sit between the two.
 
@@ -100,7 +116,7 @@ LESSONS = [
                    "fetches": "SELECT 0",
                    "plan_has": ["SEARCH order_items",
                                 "USING COVERING INDEX"],
-                   "plan_lacks": ["SCAN"]}}},
+                   "plan_lacks": ["SCAN", "TEMP B-TREE"]}}},
     {"stem": "04_sargable_predicates",
      "title": "Sargable predicates (function, LIKE, case)",
      "pair": ("before_date_function", "after_date_range"),
@@ -109,7 +125,13 @@ LESSONS = [
                    ["before_lower_city", "after_city_equality"]],
      "variants": {
          "before_date_function": {
-             "examined": C + "orders", "fetches": C + "orders",
+             # SCAN USING INDEX walks all 36,000 date entries, but
+             # DeferredSeek means the table row is read only for
+             # the 1,427 June matches whose customer/total columns
+             # are actually output
+             "examined": C + "orders",
+             "fetches": C + "orders WHERE order_date >= '2025-06-01' "
+             "AND order_date < '2025-07-01'",
              "plan_has": ["SCAN orders"], "plan_lacks": ["SEARCH"]},
          "after_date_range": {
              "examined": C + "orders WHERE order_date >= '2025-06-01' "
@@ -190,13 +212,24 @@ LESSONS = [
              "plan_has": ["LIST SUBQUERY", "SCAN payments"],
              "plan_lacks": ["SEARCH"]},
          "after_not_exists": {
-             "examined": C + "customers",
+             # customers scan + one payment-index entry visited
+             # per customer who HAS a payment (EXISTS stops at
+             # the first match; never-paid customers visit none)
+             "examined": "SELECT (SELECT COUNT(*) FROM customers) + "
+             "(SELECT COUNT(DISTINCT customer_id) FROM payments "
+             "WHERE customer_id IS NOT NULL)",
              "fetches": C + "customers",
              "plan_has": ["SCAN c", "SEARCH p",
                           "idx_payments_customer"],
              "plan_lacks": ["LIST SUBQUERY"]},
          "extra_left_join": {
-             "examined": C + "customers",
+             # LEFT JOIN cannot stop at the first match: it walks
+             # EVERY non-NULL payment entry, so its examined
+             # count equals fixed_not_in's -- the saving versus
+             # NOT IN is table fetches, not entries examined
+             "examined": "SELECT (SELECT COUNT(*) FROM customers) + "
+             "(SELECT COUNT(*) FROM payments "
+             "WHERE customer_id IS NOT NULL)",
              "fetches": C + "customers",
              "plan_has": ["SCAN c", "SEARCH p", "LEFT-JOIN"],
              "plan_lacks": ["LIST SUBQUERY"]}}},
@@ -207,24 +240,39 @@ LESSONS = [
      "variants": {
          "before": {
              "examined": C + "order_items",
+             # items scan + one orders PK probe per line + one
+             # products PK probe per surviving line
              "fetches": "SELECT (SELECT COUNT(*) FROM order_items) * 2 "
-             "+ 76",
+             "+ (SELECT COUNT(*) FROM order_items i JOIN orders o "
+             "ON o.order_id = i.order_id WHERE o.customer_id = 2)",
              "plan_has": ["SCAN i", "SEARCH o"],
              "plan_lacks": ["idx_items_order"]},
          "half_fix": {
              "examined": "SELECT (SELECT COUNT(*) FROM orders "
+             "WHERE customer_id = 2) + "
+             "(SELECT COUNT(*) FROM orders "
              "WHERE customer_id = 2) * "
              "(SELECT COUNT(*) FROM order_items)",
              "fetches": "SELECT (SELECT COUNT(*) FROM orders "
              "WHERE customer_id = 2) * "
-             "(SELECT COUNT(*) FROM order_items) + 29 + 76",
+             "(SELECT COUNT(*) FROM order_items) + "
+             "(SELECT COUNT(*) FROM orders WHERE customer_id = 2) + "
+             "(SELECT COUNT(*) FROM order_items i JOIN orders o "
+             "ON o.order_id = i.order_id WHERE o.customer_id = 2)",
              "plan_has": ["SEARCH o USING INDEX", "SCAN i"],
              "plan_lacks": ["SEARCH i"]},
          "after": {
-             "examined": "SELECT COUNT(*) FROM order_items i "
+             # both indexes count: customer 2's order entries
+             # plus that customer's line entries
+             "examined": "SELECT (SELECT COUNT(*) FROM orders "
+             "WHERE customer_id = 2) + "
+             "(SELECT COUNT(*) FROM order_items i "
              "JOIN orders o ON o.order_id = i.order_id "
-             "WHERE o.customer_id = 2",
-             "fetches": "SELECT 29 + 76 + 76",
+             "WHERE o.customer_id = 2)",
+             "fetches": "SELECT (SELECT COUNT(*) FROM orders "
+             "WHERE customer_id = 2) + 2 * "
+             "(SELECT COUNT(*) FROM order_items i JOIN orders o "
+             "ON o.order_id = i.order_id WHERE o.customer_id = 2)",
              "plan_has": ["SEARCH o", "SEARCH i", "idx_items_order"],
              "plan_lacks": ["SCAN"]}}},
     {"stem": "08_group_by_sorted_index",
@@ -266,13 +314,21 @@ LESSONS = [
      "identical": [["before_offset", "after_keyset"]],
      "variants": {
          "before_offset": {
-             "examined": "SELECT 20000 + 20",
-             "fetches": "SELECT 20",
+             # walks OFFSET+LIMIT index entries (capped at the
+             # table size); DeferredSeek fetches only the page
+             "examined": "SELECT MIN(20020, "
+             "(SELECT COUNT(*) FROM orders))",
+             "fetches": "SELECT MAX(0, MIN(20, "
+             "(SELECT COUNT(*) FROM orders) - 20000))",
              "plan_has": ["SCAN orders USING INDEX idx_orders_newest"],
              "plan_lacks": ["SEARCH"]},
          "after_keyset": {
-             "examined": "SELECT 20",
-             "fetches": "SELECT 20",
+             "examined": "SELECT MIN(20, COUNT(*)) FROM orders "
+             "WHERE (order_date, order_id) < "
+             "('2024-10-10 11:29:30', 16710)",
+             "fetches": "SELECT MIN(20, COUNT(*)) FROM orders "
+             "WHERE (order_date, order_id) < "
+             "('2024-10-10 11:29:30', 16710)",
              "plan_has": ["SEARCH orders", "idx_orders_newest"],
              "plan_lacks": ["SCAN"]}}},
 ]
@@ -306,28 +362,57 @@ def parse_lesson(path):
             buf.append(line)
     if kind:
         sections.append((kind, name, "\n".join(buf).strip()))
+    seen = set()
+    for kind, name, sql in sections:
+        if not sql:
+            raise SystemExit(f"FAIL: {path} section @{kind}: {name} "
+                             f"has no SQL")
+        if (kind, name) in seen:
+            raise SystemExit(f"FAIL: {path} repeats section "
+                             f"@{kind}: {name}")
+        seen.add((kind, name))
     return sections
 
 
 def result_hash(columns, rows, hash_columns=None):
+    """SHA-256 over an unambiguous encoding of the ordered rows.
+
+    Each value is JSON-encoded as [type, value], so a value
+    containing "|" or a newline, a NULL versus an empty string,
+    and the integer 1 versus the text "1" can never collide the
+    way a naive "|"-join allowed. (I found that collision by
+    feeding the old encoding crafted rows; every hash in
+    summary.json changed when I fixed it, the row sets did not.)
+    """
     idx = ([columns.index(c) for c in hash_columns]
            if hash_columns else range(len(columns)))
-    lines = ["|".join("" if r[i] is None else str(r[i]) for i in idx)
-             for r in rows]
-    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    payload = json.dumps(
+        [[[type(r[i]).__name__, r[i]] for i in idx] for r in rows],
+        ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def bytes_returned(rows):
+    """Pipe-joined UTF-8 bytes plus one newline per row.
+
+    A stated serialisation equivalent for comparing column
+    lists (Lesson 9), not a wire-protocol measurement.
+    """
     return sum(len("|".join("" if v is None else str(v)
                              for v in r).encode()) + 1 for r in rows)
 
 
 def measure(conn, sql):
-    """Rows, hash inputs, VM instructions, median wall-clock ms.
+    """Rows, hash inputs, VM instructions, median CPU ms.
 
     Timing: 1 warmup, then 5 samples; each sample repeats the
     query enough times to take ~50ms (capped), so fast queries
-    are not timed at timer resolution. Machine-dependent by
+    are not timed at timer resolution. I time with
+    time.process_time() (CPU time) rather than wall clock: on
+    a shared build machine wall-clock medians were distorted
+    several-fold by other load and even turned the write-cost
+    curve non-monotonic, while CPU time stays close to the
+    work the query itself does. Still machine-dependent by
     nature -- supporting evidence only.
     """
     cur = conn.execute(sql)
@@ -345,21 +430,22 @@ def measure(conn, sql):
     conn.set_progress_handler(None, 0)
     vm_approx = calls[0] * 100
 
-    start = time.perf_counter()
+    start = time.process_time()
     conn.execute(sql).fetchall()
-    single = max(time.perf_counter() - start, 1e-6)
+    single = max(time.process_time() - start, 1e-6)
     repeats = max(1, min(200, int(0.05 / single)))
     samples = []
     for _ in range(5):
-        start = time.perf_counter()
+        start = time.process_time()
         for _ in range(repeats):
             conn.execute(sql).fetchall()
-        samples.append((time.perf_counter() - start) * 1000 / repeats)
-    return columns, rows, vm_approx, round(statistics.median(samples), 3)
+        samples.append((time.process_time() - start) * 1000 / repeats)
+    return columns, rows, vm_approx, statistics.median(samples)
 
 
 def load_base(tables, schema_sql, db_path=None):
     conn = sqlite3.connect(db_path or ":memory:")
+    conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(schema_sql)
     for table, columns in COLUMNS.items():
         rows = [[r[c] for c in columns] for r in tables[table]]
@@ -380,13 +466,20 @@ def run_lesson(base, lesson, lessons_dir):
     sections = parse_lesson(lessons_dir / f"{lesson['stem']}.sql")
     plans = {name: sql for kind, name, sql in sections
              if kind == "plan"}
+    queries = {name for kind, name, _ in sections if kind == "query"}
+    if queries != set(lesson["variants"]):
+        raise SystemExit(
+            f"FAIL: {lesson['stem']} lesson queries {sorted(queries)} "
+            f"!= registry variants {sorted(lesson['variants'])}")
     conn = fresh_copy(base)
-    variants, index_bytes = {}, {}
+    variants, index_bytes, raw_medians = {}, {}, {}
     for kind, name, sql in sections:
         if kind in ("setup", "fix"):
             conn.executescript(sql)
             conn.commit()
-            for idx in re.findall(r"CREATE INDEX (\w+)", sql):
+            for idx in re.findall(
+                    r"CREATE (?:UNIQUE )?INDEX "
+                    r"(?:IF NOT EXISTS )?\"?([A-Za-z_]\w*)\"?", sql):
                 size = conn.execute(
                     "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat "
                     "WHERE name = ?", (idx,)).fetchone()[0]
@@ -415,7 +508,8 @@ def run_lesson(base, lesson, lessons_dir):
                     raise SystemExit(
                         f"FAIL: {lesson['stem']} {name} plan must not "
                         f"contain {needle!r}: {plan_text}")
-            columns, rows, vm, median_ms = measure(conn, sql)
+            columns, rows, vm, median_raw = measure(conn, sql)
+            raw_medians[name] = median_raw
             variants[name] = {
                 "rows_returned": len(rows),
                 "result_sha256": result_hash(
@@ -426,7 +520,7 @@ def run_lesson(base, lesson, lessons_dir):
                     spec["fetches"]).fetchone()[0],
                 "bytes_returned": bytes_returned(rows),
                 "vm_instructions_approx": vm,
-                "median_ms": median_ms,
+                "median_ms": round(median_raw, 3),
                 "plan": plan_text,
                 "columns": columns,
             }
@@ -449,16 +543,20 @@ def run_lesson(base, lesson, lessons_dir):
         "examined_reduction_x": (round(b["rows_examined"] /
                                        a["rows_examined"], 1)
                                  if a["rows_examined"] else None),
-        "median_ms_speedup_x": (round(b["median_ms"] / a["median_ms"], 1)
-                                if a["median_ms"] else None),
+        # ratio from the unrounded medians, so a fast after-query
+        # is not distorted by rounding to 3 decimals first
+        "median_ms_speedup_x": (
+            round(raw_medians[before] / raw_medians[after], 1)
+            if raw_medians[after] else None),
     }
 
 
 def write_cost(base):
     """Insert-batch cost vs number of secondary indexes on orders.
 
-    Median of 5 fresh copies per index count; index bytes from
-    dbstat (deterministic). Timing is machine-dependent.
+    Median CPU time of 5 fresh copies per index count; index
+    bytes from dbstat (deterministic). Timing is
+    machine-dependent.
     """
     batch = []
     for i in range(WRITE_BATCH):
@@ -481,10 +579,10 @@ def write_cost(base):
             index_bytes = conn.execute(
                 "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE "
                 "name LIKE 'wc_%'").fetchone()[0]
-            start = time.perf_counter()
+            start = time.process_time()
             conn.executemany(sql, batch)
             conn.commit()
-            samples.append((time.perf_counter() - start) * 1000)
+            samples.append((time.process_time() - start) * 1000)
             conn.close()
         results.append({
             "secondary_indexes": n_idx,
@@ -520,7 +618,7 @@ def make_charts(stage, summary):
     ax.set_yscale("log")
     ax.set_xticks(list(x), labels)
     ax.set_ylabel("rows examined (counted equivalent, log scale)")
-    ax.set_title("Rows examined before/after each lesson's fix "
+    ax.set_title("Rows examined, headline pair per lesson "
                  "(SAMPLE data)\nL3/L8/L9 examine the same rows by "
                  "design -- their saving is table fetches, see guide")
     ax.grid(axis="y", alpha=0.3)
@@ -540,10 +638,10 @@ def make_charts(stage, summary):
            color="#1f4e79")
     ax.set_yscale("log")
     ax.set_xticks(list(x), labels)
-    ax.set_ylabel("median wall-clock ms (log scale)")
-    ax.set_title("Median query time before/after (supporting "
-                 "evidence only)\nmachine-dependent; the "
-                 "deterministic proof is rows examined + plan")
+    ax.set_ylabel("median CPU ms (log scale)")
+    ax.set_title("Median query time, headline pair per lesson "
+                 "(supporting evidence only)\nmachine-dependent; "
+                 "the deterministic proof is rows examined + plan")
     ax.grid(axis="y", alpha=0.3)
     ax.legend()
     fig.tight_layout()
@@ -556,7 +654,7 @@ def make_charts(stage, summary):
            [r["median_insert_ms"] for r in wc], 0.5, color="#1f4e79",
            label="median insert batch ms")
     ax.set_xlabel("secondary indexes on orders")
-    ax.set_ylabel(f"median ms to insert {WRITE_BATCH:,} orders")
+    ax.set_ylabel(f"median CPU ms to insert {WRITE_BATCH:,} orders")
     ax2 = ax.twinx()
     ax2.plot([str(r["secondary_indexes"]) for r in wc],
              [r["index_bytes"] / 1e6 for r in wc], color="#c0392b",
@@ -613,12 +711,12 @@ def guide_lines(s):
         "are the durable evidence, which is why every lesson in "
         "this pack proves (1) identical result hash, (2) rows "
         "examined / table fetches as counted equivalents, and "
-        "only (3) median wall-clock as support.",
+        "only (3) median CPU time as support.",
         "",
         "## The 10 lessons (headline pair per lesson)",
         "",
         "| # | Lesson | Rows | Examined before -> after | "
-        "Table fetches before -> after | Median ms before -> after* |",
+        "Table fetches before -> after | Median CPU ms before -> after* |",
         "|---|---|---|---|---|---|",
     ]
     for l in lessons:
@@ -634,16 +732,21 @@ def guide_lines(s):
     wc = s["write_cost"]
     lines += [
         "",
-        "\\* Median of 5 runs on the build machine; "
+        "\\* Median CPU time of 5 runs on the build machine; "
         "machine-dependent, supporting evidence only.",
         "",
         "Lesson 6's buggy NOT IN variant returns 0 rows (the NULL "
         "trap) and is excluded from the identical-result proof on "
-        "purpose. Lesson 9's proof hashes the four shared columns "
-        "because the column lists differ by design. Lessons 3, 8 "
-        "and 9 examine the same number of rows before and after; "
-        "their saving is table fetches (and, in 9, bytes "
-        "returned), reported as such.",
+        "purpose; its headline pair is the corrected NOT IN "
+        "against NOT EXISTS. The LEFT JOIN twin of NOT EXISTS "
+        "examines 42,226 entries -- it walks every matching "
+        "payment entry instead of stopping at the first -- so "
+        "NOT EXISTS is the cheaper correct form here, not just "
+        "the clearer one. Lesson 9's proof hashes the four "
+        "shared columns because the column lists differ by "
+        "design. Lessons 3, 8 and 9 examine the same number of "
+        "rows before and after; their saving is table fetches "
+        "(and, in 9, bytes returned), reported as such.",
         "",
         "## Index design rules (what the lessons add up to)",
         "",
@@ -677,7 +780,8 @@ def guide_lines(s):
         "",
         f"Inserting {fmt(WRITE_BATCH)} orders into a copy of "
         "this database, median of 5 (timing machine-dependent; "
-        "index bytes from dbstat, deterministic):",
+        "index bytes from dbstat on the 36,000-order database "
+        "before the batch, deterministic):",
         "",
         "| Secondary indexes on orders | Index size | Median "
         "insert ms | vs no index |",
@@ -711,10 +815,17 @@ def guide_lines(s):
         "ANALYZE output, index types).",
         "- Rows examined / table fetches are counted equivalents "
         "defined per lesson (see src/build.py registry), not a "
-        "hardware counter. VM instruction counts are approximate "
-        "(progress-handler granularity).",
-        "- Median ms values are from one build machine and will "
-        "differ elsewhere; no headline claim rests on them.",
+        "hardware counter: examined = table rows scanned plus "
+        "secondary-index entries walked over every access path "
+        "(correlated searches included); fetches = table rows "
+        "actually read (DeferredSeek means a non-covering index "
+        "fetches one row per match, not per entry walked). VM "
+        "instruction counts are approximate (progress-handler "
+        "granularity). Bytes returned is pipe-joined UTF-8 plus "
+        "a newline per row, a serialisation equivalent.",
+        "- Median CPU ms values are from one build machine and "
+        "will differ elsewhere; no headline claim rests on "
+        "them.",
         "- One database size, one skew profile. At 10x or 0.1x "
         "the data, some planner choices flip -- which is itself "
         "the lesson: measure on data shaped like yours.",
@@ -740,7 +851,8 @@ def make_guide(stage, summary):
     body.leading = 13
     doc = SimpleDocTemplate(
         str(stage / "query_optimisation_guide.pdf"), pagesize=A4,
-        topMargin=15 * mm, bottomMargin=15 * mm)
+        topMargin=15 * mm, bottomMargin=15 * mm,
+        leftMargin=15 * mm, rightMargin=15 * mm)
     raw = summary["raw"]
     story = [
         Paragraph("Mini #32 — SQL Query Optimisation &amp; EXPLAIN "
@@ -760,7 +872,7 @@ def make_guide(stage, summary):
             "INDEX means the table is never opened. USE TEMP "
             "B-TREE is an extra sort pass. Every lesson proves an "
             "identical result hash and reduced counted work "
-            "(rows examined / table fetches); median wall-clock "
+            "(rows examined / table fetches); median CPU time "
             "is supporting, machine-dependent evidence only.",
             body),
         Spacer(1, 3 * mm),
@@ -770,7 +882,7 @@ def make_guide(stage, summary):
     cell.fontSize = 8
     cell.leading = 10
     table_data = [["#", "Lesson", "Rows", "Examined", "Fetches",
-                   "Median ms*"]]
+                   "Median CPU ms*"]]
     for l in summary["lessons"]:
         b = l["variants"][l["pair"][0]]
         a = l["variants"][l["pair"][1]]
@@ -781,7 +893,8 @@ def make_guide(stage, summary):
             f"{fmt(b['table_row_fetches'])} -> "
             f"{fmt(a['table_row_fetches'])}",
             f"{b['median_ms']} -> {a['median_ms']}"])
-    t = Table(table_data, colWidths=[10 * mm, 62 * mm, 18 * mm,
+    # column widths sum to 180mm = A4 width minus both margins
+    t = Table(table_data, colWidths=[10 * mm, 56 * mm, 16 * mm,
                                      38 * mm, 32 * mm, 28 * mm])
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f4e79")),
@@ -790,7 +903,7 @@ def make_guide(stage, summary):
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#b0b0b0")),
         ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     story += [t, Spacer(1, 2 * mm),
-              Paragraph("* Median of 5, build machine; "
+              Paragraph("* Median CPU time of 5, build machine; "
                         "machine-dependent.", body),
               Spacer(1, 3 * mm),
               Paragraph("Rows examined before/after", h2),
@@ -853,7 +966,7 @@ def build(root, stage, tmp_db, tables, duplicates):
     by_status = {r[0]: {"orders": r[1], "total_pkr": r[2]}
                  for r in base.execute(
                      "SELECT status, COUNT(*), SUM(total_pkr) "
-                     "FROM orders GROUP BY status")}
+                     "FROM orders GROUP BY status ORDER BY status")}
     summary = {
         "pack": "Mini #32 — SQL Query Optimisation & EXPLAIN Pack",
         "store_sample": "Swat Valley Stores (fictional, SAMPLE "
@@ -862,7 +975,7 @@ def build(root, stage, tmp_db, tables, duplicates):
                   "to Postgres/MySQL, syntax differs",
         "evidence_standard": "identical result SHA-256 + counted "
                              "rows examined / table fetches + "
-                             "asserted plan nodes; median ms is "
+                             "asserted plan nodes; median CPU ms is "
                              "machine-dependent support only",
         "raw": {t: len(tables[t]) for t in COLUMNS},
         "duplicates_absorbed": duplicates,
@@ -905,7 +1018,10 @@ def main(root=ROOT):
     stage = Path(tempfile.mkdtemp(prefix=".build-stage-", dir=root))
     tmp_db = root / "data" / "demo.tmp.db"
     try:
-        summary = build(root, stage, tmp_db, tables, duplicates)
+        try:
+            summary = build(root, stage, tmp_db, tables, duplicates)
+        except (sqlite3.Error, OverflowError) as exc:
+            raise SystemExit(f"FAIL: {exc}") from None
         out.mkdir(parents=True, exist_ok=True)
         for f in sorted(stage.iterdir()):
             shutil.move(str(f), out / f.name)
